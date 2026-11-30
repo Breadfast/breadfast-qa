@@ -102,6 +102,12 @@ diagnose before escalating.
      appended before `execution` is recorded. That gate exists because once (lesson `card/L-02`) the phases were
      reordered and automation fell off the end of the run; manual-first must not reopen that hole.
    - Findings route to phase 2 (a coverage change → loop back through the gate) or phase 9 (a grounded defect).
+   - **Record the manual pass as its own BrowserStack run** (operator instruction, standing since
+     2026-11-26): write `execution-reports/manual-run.json` from `manual-results/` (real per-case status — passed /
+     failed with its bug key / skipped for deferred cases — never a blanket "passed") and run
+     `node automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json`. It is a
+     separate run from the automated one, and it exits 1 unless every page reads back with every case attached and
+     its status matching. A later story once skipped this until the operator asked: the step existed only in a story folder.
 6. **`automation-gen`** → `automation` — plan gate (written reuse ladder) → reuse framework assets;
    automate **only the operator-selected** cases → **`framework-conformance`** gate before recording (no new
    artifact; writes `automation/conformance-review.md`, blocking violations fixed first).

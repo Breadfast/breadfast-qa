@@ -157,7 +157,7 @@ as written** — skipping only its Step 0 (satisfied by Step 6 above):
 | 2 | `test-design` Phase C (subagent) — **only if the approved suite must change** | `testcase-reconciliation` (+ re-record `testcases`) |
 | 3 | `testcase-review` over the deltas ⟵ **GATE, stops for re-approval** — only if 2 ran | `testcase-review` (re-recorded) |
 | 4 | `browserstack-mgmt` (inline, Mode B — **sync**, by `TC-xxxx` id) — only if 2 ran | `browserstack-import` (re-recorded) |
-| **5** | **Manual execution of the approved suite** ⟵ **BEFORE automation** (operator instruction 2026-08-20, standing). Per-case verdict + evidence. Includes the cases excluded from automation. | — (`execution-reports/manual-execution.md`; folded into `execution` at 7) |
+| **5** | **Manual execution of the approved suite** ⟵ **BEFORE automation** (operator instruction 2026-08-20, standing). Per-case verdict + evidence. Includes the cases excluded from automation. **Then record it as its own BrowserStack run** (`automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json`, real statuses, all pages read back). | — (`execution-reports/manual-execution.md`; folded into `execution` at 7) |
 | 6 | `automation-gen` (subagent) — automates **only the operator-selected** cases | `automation` |
 | 6b | `framework-conformance` (subagent) — gate, runs before 6 is recorded | — (`automation/conformance-review.md`) |
 | 7 | Automated execution — mobile 4 combos (iOS/Android × en/US + ar/EG); web-admin 1 combo (EN) | `execution` (manual + automated) |

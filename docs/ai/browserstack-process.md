@@ -435,6 +435,20 @@ Helper functions (`bsReq`, `getSource`, `findElement(s)`, `clickEl`, `tap`, `sle
 
 ---
 
+### 10.7a The MANUAL run — record the manual pass as its own Test Management run (standing, every story)
+
+Operator instruction (a qa-validate run, 2026-11-26, standing): the manual pass of the approved suite gets a run of its own,
+named `<TICKET> — <story title> — Manual Execution`, separate from the automated run of §10.8.
+
+```
+node automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json [--project PR-x] [--dry]
+```
+- `manual-run.json` = `{story, name, description, cases:[{tc, status, description, issues}]}` built from the per-case
+  verdicts. **Real statuses**: `failed` carries its bug key in `issues`; deferred cases are `skipped`; never a blanket `passed`.
+- Read-back is over **every page** (`/test-runs/<TR>/test-cases`, page size 30). A case deleted from the folder drops out of
+  the run silently while its result POST still answers 200 (seen 2026-11-26: one case 404'd and the run held 37 of 38).
+- Idempotent by run name; re-running re-posts results to the same run.
+
 ### 10.8 Test RUNS + `automation_status` — the standard step (run automatically every story)
 
 > Added 2026-08-03 by operator instruction: *"standardize this step and do it automatically across any new
@@ -494,12 +508,15 @@ the live endpoint.
 | create a run | `POST /projects/{p}/test-runs` body `{test_run:{name,test_cases:[…],include_all:false}}` | the immediate post-create read of attached cases can return **0** — a race, not a failure; re-read |
 | post a result | `POST /projects/{p}/test-runs/{tr}/results` | a `200` is **not proof** (cf. `steps` vs `test_case_steps`) — read `latest_status` back |
 | folder name (seeds the run name) | `GET /projects/{p}/folders/{id}` | — |
+| rename a run | `PATCH /projects/{p}/test-runs/{tr}/update` body `{test_run:{name}}` | the bare `PATCH`/`PUT /projects/{p}/test-runs/{tr}` **404s** ("invalid endpoint"); only the `/update` suffix works. Same id, URL and results afterwards. Verified 2026-11-26 on TR-7179 (13 results still `passed` on read-back) |
 
 The run name is **derived** — `<STORY> — <folder name> (<Platform>)` — because that string is the reuse key:
 hand-written names are what make a second invocation create duplicates instead of updating the run it made
 last time. Exact-name lookup over the paginated `GET /projects/{p}/test-runs` is verified to resolve. A run
-**cannot be renamed** (`PATCH /projects/{p}/test-runs/{id}` → 404), so a run created under some other name can
-only be targeted with `--run-map` — runs created before this rule existed are in exactly that state.
+**can be renamed**, but only through `PATCH /projects/{p}/test-runs/{id}/update` (the bare `…/test-runs/{id}` path
+404s, which is why this section used to say renaming was impossible; corrected 2026-11-26). Renaming changes the
+reuse key: a run whose name no longer matches the derived name, whether renamed or created under another name
+before this rule existed, is only found with `--run-map`, or by renaming it back to the derived name.
 
 ---
 

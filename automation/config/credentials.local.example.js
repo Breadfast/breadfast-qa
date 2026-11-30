@@ -49,4 +49,15 @@ module.exports = {
 
   // Card-service test cron trigger: Authorization JWT + x-auth-token (ask the card squad).
   // cardCronAuthorization: '...', cardCronToken: '...',
+
+  // Pay notification-cards dashboard (pay-banners, PRD B10-61975). The UI sits behind Google IAP.
+  // Staff admin login (ask the card squad):
+  // payBannersUrl: 'https://pay-banners-testing.breadfast.tech',
+  // payBannersUsername: 'admin', payBannersPassword: '...',
+  // payBannersDbHost: '10.54.224.3', payBannersDbName: 'pay_banners',   // via the framework bastion, MySQL user testingTeam
+  // Shared automation accounts (A = cards:manage, B = second user, C = 120 s token lifetime):
+  // payBannersAutoAUsername: 'qa_auto_paycards_a', payBannersAutoAPassword: '...',
+  // payBannersAutoBUsername: 'qa_auto_paycards_b', payBannersAutoBPassword: '...',
+  // payBannersAutoCUsername: 'qa_auto_paycards_c', payBannersAutoCPassword: '...',
+  // The Java framework reads the same accounts from cardServiceConfigs_testing.properties (payBanners* keys).
 };

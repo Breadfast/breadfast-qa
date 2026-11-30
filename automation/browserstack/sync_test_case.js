@@ -65,7 +65,11 @@ async function call(method, p, body) {
   return { status: res.status, json };
 }
 
-const html = (s) => String(s == null ? '' : s);
+// Same encoding as upload_browserstack.js: escape, then wrap. Sending raw text let the API parse a
+// placeholder such as `<D as "d Mon">` as an HTML tag and drop it (B10-61986, 2026-11-26).
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const html = (s) => `<p>${esc(s)}</p><br/>`;
+const unesc = (s) => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
 /** Rebuild the case identified by `tc` from the story's approved CSV. */
 function caseFromCsv(storyDir, tcId) {
@@ -154,7 +158,7 @@ const AUTOMATION = { 'Not Automated': 'not_automated', Automated: 'automated', '
   const a = (after.json.data || after.json).test_case || after.json.test_case || after.json;
   const readSteps = a.steps || a.test_case_steps || [];      // READ-side keys, not write-side
   const wantResults = c.steps.map(([, r]) => String(r || '').trim());
-  const gotResults = readSteps.map((s) => String(s.result || '').replace(/<[^>]*>/g, '').trim());
+  const gotResults = readSteps.map((s) => unesc(String(s.result || '').replace(/<[^>]*>/g, '')).trim());
   const ok = wantResults.length === gotResults.length && wantResults.every((w, i) => gotResults[i] === w);
   console.log(`  read-back: title="${a.title || a.name}" · steps ${readSteps.length} · results match: ${ok}`);
   if (!ok) {
