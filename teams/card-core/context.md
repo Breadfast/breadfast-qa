@@ -22,6 +22,7 @@ verifiedAt: 2026-11-24 · verifiedBy: Claude, migration-mode onboarding from car
 - Card backend (testing): https://card-backend-testing.breadfast.tech [confirmed: repo:breadfast-qa@2ec856b:automation/config/environments/cardServiceConfigs_testing.js:57; 2026-11-24]
 - Mobile (WordPress) API (testing): https://new-testing.breadfast.tech [confirmed: repo:breadfast-qa@2ec856b:automation/helpers/CardConfig.js:30; 2026-11-24]
 - Payment sandbox (testing): https://payment-sandbox-testing.breadfast.tech [confirmed: repo:breadfast-qa@2ec856b:automation/payment-sandbox/login.js:14; 2026-11-24]
+- Pay notification-cards dashboard (testing): https://pay-banners-testing.breadfast.tech, UI behind Google IAP, `/api/*` not. DB `pay_banners` on 10.54.224.3 through the framework bastion. Logins: `payBanners*` keys in `credentials.local.js` (admin + shared automation accounts `qa_auto_paycards_a/b/c`) and in the framework's `cardServiceConfigs_testing.properties`. Web + English only. [confirmed: jira:B10-61985; 2026-11-26]
 - Production is never used for automated testing. [tester: card-core (migrated from docs/ai/business/breadfast-overview.md); 2026-11-24]
 
 ## Architecture

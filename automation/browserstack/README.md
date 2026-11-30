@@ -10,6 +10,7 @@ folder was cleaned up. It doesn't any more: **nothing in the workflow reads from
 | Tool | What it does | Run |
 |---|---|---|
 | [`upload_browserstack.js`](upload_browserstack.js) | Uploads approved cases to Test Management **API v2**, then verifies by reading every case back. **Enforces the approval gate first** (see below) | `node automation/browserstack/upload_browserstack.js --cases <story>/automation/gen_browserstack_csv.js --story-dir <story> --project PR-5 --folder <id> --dry` |
+| [`create_manual_run.js`](create_manual_run.js) | Records the **manual** pass as its own Test Management run (real per-case statuses + bug links), reads back every page and fails on any missing case or status mismatch (§10.7a) | `node automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json [--dry]` |
 | [`write_tc_ids.js`](write_tc_ids.js) | Writes the returned `TC-xxxx` ids back into `testcases.csv` so `@TmsLink` exists before automation | `node automation/browserstack/write_tc_ids.js --story-dir B10-xxxxx` |
 | [`check_tmslink_parity.js`](check_tmslink_parity.js) | Offline check that every `@TmsLink` in the Java class resolves to a real case | `node automation/browserstack/check_tmslink_parity.js --project PR-5` |
 | [`compare_stacks.js`](compare_stacks.js) | Joins TestNG XML and Playwright JSON on the case name to compare the two stacks | `node automation/browserstack/compare_stacks.js --story-dir B10-xxxxx [--md]` |
