@@ -415,8 +415,13 @@ const arg = (n) => { const i = process.argv.indexOf(n); return i !== -1 ? proces
     const key = r.json.key;
     console.log(`\n✓ created ${key} — ${BASE}/browse/${key}`);
     console.log('  attaching evidence:');
-    await attach(key, spec.attachments || []);
-    await verify(key);
+    const attached = await attach(key, spec.attachments || []);
+    const conforms = await verify(key);
+    // HTTP 201 is not proof (bug-reporting.md §4): the verdict of the read-back is the exit code. A bug
+    // whose evidence failed to upload, or that does not conform, used to end with exit 0.
+    const failedUploads = attached.filter((a) => !a.ok);
+    if (failedUploads.length) console.log(`\n✗ ${failedUploads.length} attachment(s) failed to upload: ${failedUploads.map((a) => a.file).join(', ')}`);
+    if (!conforms || failedUploads.length) process.exitCode = 1;
   }
 })().catch((e) => { console.error('FATAL', e.message); process.exit(1); });
 
@@ -462,14 +467,18 @@ async function update(key, spec, addAttachments, alsoFields = []) {
     return false;
   }
   console.log(`\n✓ updated ${key} — ${BASE}/browse/${key}`);
+  let attachFailed = false;
   if (addAttachments && (spec.attachments || []).length) {
     const have = await api(`/rest/api/2/issue/${key}?fields=attachment`);
     const names = new Set(((have.json.fields || {}).attachment || []).map((a) => a.filename));
     const missing = (spec.attachments || []).filter((f) => !names.has(path.basename(f)));
-    if (missing.length) { console.log('  attaching what is not already there:'); await attach(key, missing); }
-    else console.log('  every listed attachment is already on the issue');
+    if (missing.length) {
+      console.log('  attaching what is not already there:');
+      const failed = (await attach(key, missing)).filter((a) => !a.ok);
+      if (failed.length) { console.log(`\n✗ ${failed.length} attachment(s) failed to upload: ${failed.map((a) => a.file).join(', ')}`); attachFailed = true; }
+    } else console.log('  every listed attachment is already on the issue');
   }
-  return verify(key);
+  return (await verify(key)) && !attachFailed;
 }
 
 /* ── Example spec — MOBILE ───────────────────────────────────────────────────
