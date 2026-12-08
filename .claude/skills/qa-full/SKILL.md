@@ -4,7 +4,7 @@ description: >-
   Full QA lifecycle (Workflow 3) — the original end-to-end QA process in one run: Pre-Development
   baseline (requirements, figma-analysis, clarifications, impact, HLS → published to Jira, test cases,
   the test-case review/approval gate, BrowserStack import) followed by Post-Development validation
-  (test-case reconciliation, automation, execution across the story's platform × locale combos, visual testing, defects, QA summary).
+  (test-case reconciliation, manual execution of the approved suite, automation, execution across the story's platform × locale combos, visual testing, defects, QA summary).
   Use when a delivered story has NO shift-left baseline, or when the user wants the whole process
   start-to-finish in a single pass. If a baseline already exists prefer qa-validate; if implementation has
   not landed yet prefer qa-shift-left. Two planned stops — clarification and test-case approval — then
@@ -37,10 +37,15 @@ description: >-
      before scope is locked) and test-case approval (do not import before the operator approves).
    - **Step 6 handoff** = run `qa-cli.js reconcile` as a *continuity assertion*; expect all-`reuse`
      across the eight baseline keys. Stale ⇒ mid-run drift, regenerate + re-check. Conflicts ⇒ STOP and ask.
-   - **Phase B** = `qa-implementation-validation.md` execution phases 1–9 (skip its Step 0),
+   - **Phase B** = `qa-implementation-validation.md` execution phases 1–10 (skip its Step 0),
      end-to-end without stopping except for a genuine blocker or a re-approval of cases Phase B changed.
      Phases 2–4 (test-case reconciliation → re-review → sync) are **conditional**: in one continuous run
      the suite is usually already correct. Record nothing and say so.
+   - **Phase B step 5 = manual execution of the approved suite, BEFORE automation** (CLAUDE.md STEP 7b):
+     every approved case by hand, including the ones excluded from automation, with a per-case verdict +
+     evidence in `execution-reports/manual-execution.md`, then recorded as its own BrowserStack run
+     (`node automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json`).
+     It records no artifact of its own; the results are folded into `execution` after the automated run.
    - Fingerprint + `record` every artifact with its **per-skill** generator; validate `qa-state.json`.
 3. Report the baseline summary **and** the QA Summary (functional + visual, coverage, risks,
    Pass / Pass-with-risks / Fail).
