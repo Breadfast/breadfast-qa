@@ -33,7 +33,9 @@ exists. `record browserstack-import` dies otherwise (`PHASE_DEPS` + `APPROVAL_DE
 2. Confirm project/folder destination (settled in Phase 0; ask only if neither provided nor saved).
 3. Upload; **verify the import**: folder count matches, cases land directly (no nested folder), granular steps render.
 4. Write `browserstack/import-report.md` (destination, counts, verification result, the case-id ↔ `TC-xxxx` map).
-5. Record the returned `TC-xxxx` ids back into `testcases/testcases.csv` — `automation-gen` binds tests to
+5. Record the returned `TC-xxxx` ids in `testcases/testcases.with-tc-ids.csv`
+   (`node automation/browserstack/write_tc_ids.js --story-dir <storyDir>`) — never in the approved
+   `testcases/testcases.csv`, whose bytes the approval snapshot covers. `automation-gen` binds tests to
    them via `@TmsLink`, so the map has to exist before automation, not after.
 
 ### Recording
