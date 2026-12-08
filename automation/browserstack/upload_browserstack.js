@@ -268,11 +268,11 @@ async function listFolderCases() {
   // ── verification: a 200 is not proof — read every case back ────────────────
   console.log('\nVerifying by reading the folder back...');
   const { cases: live, error } = await listFolderCases();
-  if (error) console.log('WARN list:', error);
+  const problems = [];
+  if (error) { console.log('WARN list:', error); problems.push(`LIST: could not read the folder back — ${error}`); }
   console.log(`folder now reports ${live.length} cases`);
 
   const byName = new Map(live.map((c) => [nameOf(c), c]));
-  const problems = [];
   for (const c of CASES) {
     const l = byName.get(c.title.trim());
     if (!l) { problems.push(`MISSING: ${c.title}`); continue; }
@@ -304,4 +304,11 @@ async function listFolderCases() {
   const mapPath = path.join(path.dirname(path.resolve(CASES_PATH)), 'tc-map.json');
   fs.writeFileSync(mapPath, JSON.stringify(map, null, 2), 'utf8');
   console.log(`\nwrote ${mapPath} (${map.filter((m) => m.id).length}/${CASES.length} ids)`);
+
+  // The read-back is the proof, so its verdict is the exit code. A run that printed PROBLEM(S) used to
+  // exit 0, and a caller (or `record browserstack-import`) could only tell by reading the log.
+  if (problems.length) {
+    console.error(`upload_browserstack: verification FAILED — ${problems.length} problem(s) above; the import is not verified`);
+    process.exitCode = 1;
+  }
 })().catch((e) => { console.error('FATAL', e.message); process.exit(1); });

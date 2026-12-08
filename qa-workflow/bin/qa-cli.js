@@ -210,26 +210,54 @@ function loadOrInit(dir, ticket) { return qs.load(dir) || qs.newState(ticket || 
  * frame cannot be declared compared by assertion alone — which is the whole failure being fixed. Any
  * other `comparedVia` value is a manual claim and is reported as such.
  */
+/**
+ * Where the exported frame list comes from, in order. The gate used to read ONLY
+ * `figma-analysis/capture-spec.json`, but the figma-analysis skill and testing-process.md tell the
+ * operator to write the spec at `figma-analysis/frames/spec.json` (capture_frames.js reads it from
+ * there). A story that followed the documented path therefore had no capture-spec.json, and the gate
+ * reported "skipped — no design frames were exported" while the frames sat on disk. Operators worked
+ * around it by hand-copying the spec (B10-59507's copy says so in its `_source` note). Now:
+ *   1. figma-analysis/capture-spec.json   (kept first: every story that ran Phase 5 has one)
+ *   2. figma-analysis/frames/spec.json    (where the documented capture step writes it)
+ *   3. the PNGs in figma-analysis/frames/export/ (`<frame>_2x.png`), when no spec lists any frame
+ * The gate is skipped only when none of the three yields a frame: then nothing was exported.
+ */
+const FRAME_SPEC_PATHS = [['figma-analysis', 'capture-spec.json'], ['figma-analysis', 'frames', 'spec.json']];
+function exportedFrames(dir, readJson) {
+  for (const parts of FRAME_SPEC_PATHS) {
+    const spec = readJson(path.join(dir, ...parts));
+    const names = spec ? (spec.frames || []).map((f) => f && f.name).filter(Boolean) : [];
+    if (names.length) return { names, source: parts.join('/') };
+  }
+  const exportDir = path.join(dir, 'figma-analysis', 'frames', 'export');
+  let files = [];
+  try { files = fs.readdirSync(exportDir); } catch { /* no export folder */ }
+  const names = [...new Set(files.filter((f) => /\.png$/i.test(f)).map((f) => f.replace(/(_2x)?\.png$/i, '')))].sort();
+  if (names.length) return { names, source: 'figma-analysis/frames/export/*.png (no capture spec lists them)' };
+  return null;
+}
+
 function visualCoverage(dir, opts = {}) {
   const errors = [];
   const warn = [];
-  const specPath = path.join(dir, 'figma-analysis', 'capture-spec.json');
   const covPath = path.join(dir, 'figma-analysis', 'frame-coverage.json');
   const resultPath = opts.result || path.join(dir, 'visual', 'result.json');
 
   const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 
-  const spec = readJson(specPath);
-  if (!spec) return { skipped: true, reason: 'no figma-analysis/capture-spec.json — no design frames were exported for this story', errors, warn };
-  const specFrames = (spec.frames || []).map((f) => f.name).filter(Boolean);
-  if (!specFrames.length) return { skipped: true, reason: 'capture-spec.json declares no frames', errors, warn };
+  const exported = exportedFrames(dir, readJson);
+  if (!exported) {
+    return { skipped: true, reason: 'no design frames were exported for this story (no capture spec in figma-analysis/ or figma-analysis/frames/, and no PNG in figma-analysis/frames/export/)', errors, warn };
+  }
+  const specFrames = exported.names;
+  const frameSource = exported.source;
 
   const cov = readJson(covPath);
   if (!cov) {
     errors.push({ code: 'no-frame-coverage', message:
-      `${specFrames.length} design frames were exported but figma-analysis/frame-coverage.json does not exist. `
+      `${specFrames.length} design frames were exported (${frameSource}) but figma-analysis/frame-coverage.json does not exist. `
       + 'Declare, per frame, whether it was compared (and how) or excluded (and why).' });
-    return { frames: specFrames.length, errors, warn };
+    return { frames: specFrames.length, frameSource, errors, warn };
   }
 
   const declared = new Map();
@@ -281,6 +309,7 @@ function visualCoverage(dir, opts = {}) {
   const excluded = specFrames.filter((n) => declared.get(n) && !declared.get(n).compared);
   return {
     frames: specFrames.length,
+    frameSource,
     compared: compared.length,
     excluded: excluded.length,
     engineVerified: compared.filter((n) => String(declared.get(n).comparedVia || '').startsWith('engine:')).length,
