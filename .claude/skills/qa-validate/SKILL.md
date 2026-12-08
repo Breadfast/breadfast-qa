@@ -6,7 +6,7 @@ description: >-
   figma-analysis/clarifications/impact/HLS AND the approved test cases, their review and the
   BrowserStack import — reusing everything the story and design did not change. Then reconciles the
   test suite against what was actually built (add/update/remove, logged and re-approved), syncs
-  BrowserStack, and runs automation, execution (the story's platform × locale combos), visual testing, defect reporting and the
+  BrowserStack, and runs the manual execution of the approved suite, then automation, execution (the story's platform × locale combos), visual testing, defect reporting and the
   QA summary. Does NOT regenerate the suite from scratch. Takes a Jira ticket key (e.g. B10-XXXXX).
 ---
 
@@ -34,9 +34,16 @@ description: >-
      `testcases`, `testcase-review` and `browserstack-import`; regenerate only the stale set (+ cascade);
      on **conflicts** (hand-edit + source change) STOP and ask; never overwrite edits.
      If no baseline exists, run `qa-shift-left` first — all of it, gates included.
-   - Then run execution phases as subagents (exploratory → **test-case reconciliation** *(only if the
-     suite must change)* → re-review + re-approve → BrowserStack **sync** → automation → execution →
-     visual-testing → defects → QA summary), recording + validating each artifact.
+   - Then run execution phases 1–10 as subagents (exploratory → **test-case reconciliation** *(only if the
+     suite must change)* → re-review + re-approve → BrowserStack **sync** → **manual execution of the
+     approved suite** → automation → execution → visual-testing → defects → QA summary), recording +
+     validating each artifact.
+   - **Manual execution comes BEFORE automation** (workflow phase 5, CLAUDE.md STEP 7b): run every approved
+     case by hand, including the ones excluded from automation, with a per-case verdict + evidence in
+     `execution-reports/manual-execution.md`, then record it as its own BrowserStack run
+     (`node automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json`).
+     It records no artifact of its own: the results are folded into `execution` after the automated run,
+     and if the run stops after the manual pass, `automation` is owed and needs a recorded operator deferral.
 3. Report the QA summary (functional + visual results, coverage, risks, Pass / Pass-with-risks / Fail),
    stating the test-case reconciliation explicitly — cases added/updated/removed and why, or "no deltas".
 
