@@ -19,6 +19,7 @@ that return the artifact **by path**, keeping the orchestrating workflow's conte
 | `framework-conformance` | Automation (gate) | W2 | subagent | `automation` | (none — `automation/conformance-review.md`) |
 | `visual-testing` | Visual | W2 | subagent | `figma-analysis`, screenshots | `visual-findings` + evidence |
 | `defect-reporting` | Defects | W2 | inline | `execution`, `visual-findings` | `defects` |
+| `demo-video` | Stakeholder demo videos (outside the QA phases) | `qa-demo-video` | inline | jira, app, `testcases`, `requirements` | narrated MP4s in the operator's folder (no story artifact) |
 
 > **Clarification** is the existing **grill-me** skill (inline, interactive) — invoked by the workflow, not re-authored here.
 
