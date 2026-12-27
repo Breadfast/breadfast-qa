@@ -1,7 +1,10 @@
 {
   "extraKnownMarketplaces": {
     "humanizer": {
-      "source": { "source": "git", "url": "https://github.com/blader/humanizer.git" }
+      "source": {
+        "source": "git",
+        "url": "https://github.com/blader/humanizer.git"
+      }
     }
   },
   "enabledPlugins": {
@@ -15,6 +18,18 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/scripts/doctor.mjs\" --session-start",
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*[Aa]tlassian.*|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/block-atlassian.mjs\"",
+            "timeout": 10
           }
         ]
       }
