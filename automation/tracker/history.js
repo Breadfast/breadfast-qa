@@ -117,10 +117,29 @@ function createHistory(opts = {}) {
   const sweep = path.join(archiveDir, 'sweep');
   let loaded = null;
 
+  /**
+   * Without the archive (a teammate's machine), the committed keys-only map (D12) still resolves keys:
+   * Jira key → Argus key/id and the names of the areas Argus lacks. The data for those areas lives only
+   * in the archive, so they are reported missing, never guessed.
+   */
+  function loadCommittedMap() {
+    const file = opts.keyMap || path.join(__dirname, 'jira-argus-keys.json');
+    const km = readJson(file);
+    if (!km || km.schema !== 'jira-argus-keys/1') return { available: false };
+    const asMapping = (e) => ({ result: e.result, argusKey: e.argus || null, argusId: e.id ?? null, kind: e.kind || null, relation: e.relation });
+    const conv = (obj) => Object.fromEntries(Object.entries(obj || {}).map(([k, e]) => [k, asMapping(e)]));
+    const mapping = { keys: conv(km.keys), relatedKeys: conv(km.relatedKeys),
+      unverifiedCandidates: Object.fromEntries(Object.entries(km.unverifiedCandidates || {}).map(([k, c]) => [k, { candidate: c.candidate, evidence: 'details are in the local archive' }])) };
+    const entries = Object.fromEntries(Object.entries(km.keys || {}).map(([k, e]) => [k, { completeness: { missing: (e.gaps || []).map((area) => ({ area })) } }]));
+    const restricted = Object.fromEntries(Object.entries(km.keys || {}).filter(([, e]) => e.restricted).map(([k]) => [k, { source: path.basename(file) }]));
+    return { available: true, committed: true, file, source: km.source || null, mapping, entries, inventory: {},
+      overlays: { restricted, overClaimed: {}, recheck: {} } };
+  }
+
   function load() {
     if (loaded) return loaded;
     const mapping = readJson(path.join(sweep, 'mapping.json'));
-    if (!mapping) return (loaded = { available: false });
+    if (!mapping) return (loaded = loadCommittedMap());
     const manifest = readJson(path.join(sweep, 'manifest.json')) || { entries: [] };
     const inventory = readJson(path.join(sweep, 'inventory.json')) || { keys: [] };
     const entries = Object.fromEntries((manifest.entries || []).map((e) => [e.sourceKey, e]));
@@ -151,9 +170,12 @@ function createHistory(opts = {}) {
     const L = load();
     const base = { jiraKey, status: null, argus: null, sources: [], completeness: { missing: [], filledFromArchive: [], argusGaps: [] }, historical: null, candidates: [], notes: [] };
     if (!L.available) {
-      return { ...base, status: 'archive-unavailable', notes: [`No local mapping at ${path.join(sweep, 'mapping.json')}. Set QA_JIRA_ARCHIVE to the archive folder. Nothing was inferred.`] };
+      return { ...base, status: 'archive-unavailable', notes: [`No local mapping at ${path.join(sweep, 'mapping.json')} and no committed key map. Set QA_JIRA_ARCHIVE to the archive folder. Nothing was inferred.`] };
     }
-    base.sources.push({ kind: 'local-mapping', path: 'sweep/mapping.json' });
+    if (L.committed) {
+      base.sources.push({ kind: 'committed-map', path: 'automation/tracker/jira-argus-keys.json', asOf: L.source });
+      base.notes.push('The local Jira archive is not on this machine: the key comes from the committed keys-only map, and any area Argus lacks can only be read from the archive.');
+    } else base.sources.push({ kind: 'local-mapping', path: 'sweep/mapping.json' });
     const m = (L.mapping.keys || {})[jiraKey] || (L.mapping.relatedKeys || {})[jiraKey] || null;
     const cand = (L.mapping.unverifiedCandidates || {})[jiraKey];
     if (cand) base.candidates.push({ argus: cand.candidate, status: 'unverified', evidence: cand.evidence });
@@ -179,9 +201,11 @@ function createHistory(opts = {}) {
     }
     if (result === 'not-in-argus') {
       if (archived) archived.attachments = archived.attachments.map((a) => ({ ...a, localPath: localAttachment(a) }));
-      return { ...base, status: archived ? 'archive-only' : 'incomplete', historical: archived,
+      return { ...base, status: archived || L.committed ? 'archive-only' : 'incomplete', historical: archived,
         completeness: { ...base.completeness, missing: archived ? [] : ['all'] },
-        notes: [archived ? 'Not in Argus; the archive is the only copy.' : 'Not in Argus, and the archive file is missing.'] };
+        notes: [...base.notes, archived ? 'Not in Argus; the archive is the only copy.'
+          : L.committed ? 'Not in Argus; the only copy is the local Jira archive, which is not on this machine.'
+            : 'Not in Argus, and the archive file is missing.'] };
     }
 
     // matched: an Argus issue or PRD

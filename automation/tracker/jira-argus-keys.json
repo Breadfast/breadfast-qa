@@ -1,0 +1,1194 @@
+{
+  "schema": "jira-argus-keys/1",
+  "source": "local archive sweep of 27 Dec 2026 (mapping generated 2026-12-27T12:50:30.038Z), with validation-2026-12-27.json, recheck-2026-12-27.json",
+  "note": "Keys and ids only (decision D12): Jira key → Argus key, numeric id, kind, and the names of the areas the Argus copy lacks. Never a title, text or person. An unverified candidate is NOT a mapping. Resolve keys with `npm run tracker -- history <JIRA-KEY>`; rebuild with automation/tracker/build_key_map.js.",
+  "keys": {
+    "B10-15180": {
+      "result": "not-in-argus"
+    },
+    "B10-51607": {
+      "result": "matched-issue",
+      "argus": "BS-593",
+      "id": 16996,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-56652": {
+      "result": "matched-issue",
+      "argus": "BS-993",
+      "id": 17396,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-56711": {
+      "result": "matched-issue",
+      "argus": "BS-991",
+      "id": 17394,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-56717": {
+      "result": "matched-issue",
+      "argus": "BS-906",
+      "id": 17309,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-57635": {
+      "result": "matched-prd",
+      "argus": "PRD 233",
+      "id": 233,
+      "kind": "prd",
+      "gaps": [
+        "changeHistory",
+        "checklist/AC",
+        "comments",
+        "customFields",
+        "dates",
+        "parentChild",
+        "people",
+        "sprints",
+        "status"
+      ]
+    },
+    "B10-57636": {
+      "result": "matched-issue",
+      "argus": "BS-947",
+      "id": 17350,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-57764": {
+      "result": "matched-issue",
+      "argus": "BS-846",
+      "id": 17249,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-57779": {
+      "result": "matched-issue",
+      "argus": "BS-855",
+      "id": 17258,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-57796": {
+      "result": "matched-issue",
+      "argus": "BS-829",
+      "id": 17232,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-58467": {
+      "result": "matched-issue",
+      "argus": "BS-127",
+      "id": 2155,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-58603": {
+      "result": "matched-issue",
+      "argus": "BS-124",
+      "id": 2152,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-58644": {
+      "result": "matched-issue",
+      "argus": "BS-123",
+      "id": 2151,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-58656": {
+      "result": "matched-prd",
+      "argus": "PRD 217",
+      "id": 217,
+      "kind": "prd",
+      "gaps": [
+        "changeHistory",
+        "comments",
+        "customFields",
+        "dates",
+        "people",
+        "sprints",
+        "status"
+      ]
+    },
+    "B10-58669": {
+      "result": "matched-issue",
+      "argus": "BS-788",
+      "id": 17191,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-59278": {
+      "result": "matched-issue",
+      "argus": "BS-847",
+      "id": 17250,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-59309": {
+      "result": "matched-issue",
+      "argus": "BS-113",
+      "id": 2141,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-59314": {
+      "result": "matched-issue",
+      "argus": "BS-112",
+      "id": 2140,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-59336": {
+      "result": "matched-issue",
+      "argus": "BS-108",
+      "id": 2136,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-59507": {
+      "result": "matched-issue",
+      "argus": "BS-103",
+      "id": 2131,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-59511": {
+      "result": "matched-issue",
+      "argus": "BS-102",
+      "id": 2130,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-59514": {
+      "result": "matched-issue",
+      "argus": "BS-101",
+      "id": 2129,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-59789": {
+      "result": "matched-issue",
+      "argus": "BS-800",
+      "id": 17203,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61018": {
+      "result": "matched-prd",
+      "argus": "PRD 144",
+      "id": 144,
+      "kind": "prd",
+      "gaps": [
+        "changeHistory",
+        "customFields",
+        "dates",
+        "people",
+        "sprints",
+        "status"
+      ]
+    },
+    "B10-61364": {
+      "result": "matched-issue",
+      "argus": "BS-719",
+      "id": 17122,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61365": {
+      "result": "matched-issue",
+      "argus": "BS-718",
+      "id": 17121,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61366": {
+      "result": "matched-issue",
+      "argus": "BS-717",
+      "id": 17120,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61367": {
+      "result": "matched-issue",
+      "argus": "BS-716",
+      "id": 17119,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61368": {
+      "result": "matched-issue",
+      "argus": "BS-715",
+      "id": 17118,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61369": {
+      "result": "matched-issue",
+      "argus": "BS-714",
+      "id": 17117,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61501": {
+      "result": "not-in-argus"
+    },
+    "B10-61628": {
+      "result": "matched-issue",
+      "argus": "BS-703",
+      "id": 17106,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61629": {
+      "result": "no-record-returned"
+    },
+    "B10-61661": {
+      "result": "matched-issue",
+      "argus": "BS-695",
+      "id": 17098,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61762": {
+      "result": "no-record-returned"
+    },
+    "B10-61763": {
+      "result": "no-record-returned"
+    },
+    "B10-61764": {
+      "result": "no-record-returned"
+    },
+    "B10-61765": {
+      "result": "matched-issue",
+      "argus": "BS-690",
+      "id": 17093,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61766": {
+      "result": "no-record-returned"
+    },
+    "B10-61767": {
+      "result": "matched-issue",
+      "argus": "BS-689",
+      "id": 17092,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61792": {
+      "result": "no-record-returned"
+    },
+    "B10-61800": {
+      "result": "matched-issue",
+      "argus": "BS-687",
+      "id": 17090,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61802": {
+      "result": "no-record-returned"
+    },
+    "B10-61803": {
+      "result": "matched-issue",
+      "argus": "BS-686",
+      "id": 17089,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61886": {
+      "result": "matched-issue",
+      "argus": "BS-677",
+      "id": 17080,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61894": {
+      "result": "matched-issue",
+      "argus": "BS-676",
+      "id": 17079,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61909": {
+      "result": "matched-issue",
+      "argus": "BS-675",
+      "id": 17078,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61910": {
+      "result": "matched-issue",
+      "argus": "BS-674",
+      "id": 17077,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61911": {
+      "result": "no-record-returned"
+    },
+    "B10-61912": {
+      "result": "matched-issue",
+      "argus": "BS-673",
+      "id": 17076,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61913": {
+      "result": "matched-issue",
+      "argus": "BS-672",
+      "id": 17075,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61914": {
+      "result": "no-record-returned"
+    },
+    "B10-61915": {
+      "result": "no-record-returned"
+    },
+    "B10-61975": {
+      "result": "matched-prd",
+      "argus": "PRD 214",
+      "id": 214,
+      "kind": "prd",
+      "gaps": [
+        "attachments",
+        "changeHistory",
+        "comments",
+        "customFields",
+        "dates",
+        "people",
+        "sprints",
+        "status"
+      ]
+    },
+    "B10-61977": {
+      "result": "matched-issue",
+      "argus": "BS-69",
+      "id": 2097,
+      "kind": "issue",
+      "gaps": [
+        "attachments",
+        "checklist/AC"
+      ]
+    },
+    "B10-61985": {
+      "result": "matched-issue",
+      "argus": "BS-68",
+      "id": 2096,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61986": {
+      "result": "matched-issue",
+      "argus": "BS-67",
+      "id": 2095,
+      "kind": "issue",
+      "gaps": [
+        "checklist/AC"
+      ]
+    },
+    "B10-61995": {
+      "result": "matched-issue",
+      "argus": "BS-66",
+      "id": 2094,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61996": {
+      "result": "matched-issue",
+      "argus": "BS-65",
+      "id": 2093,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61998": {
+      "result": "matched-issue",
+      "argus": "BS-64",
+      "id": 2092,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-61999": {
+      "result": "matched-issue",
+      "argus": "BS-275",
+      "id": 2307,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62000": {
+      "result": "matched-issue",
+      "argus": "BS-63",
+      "id": 2091,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62184": {
+      "result": "matched-issue",
+      "argus": "BS-58",
+      "id": 2086,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62185": {
+      "result": "matched-issue",
+      "argus": "BS-57",
+      "id": 2085,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62195": {
+      "result": "matched-issue",
+      "argus": "BS-663",
+      "id": 17066,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62196": {
+      "result": "matched-issue",
+      "argus": "BS-662",
+      "id": 17065,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62197": {
+      "result": "matched-issue",
+      "argus": "BS-661",
+      "id": 17064,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62198": {
+      "result": "matched-issue",
+      "argus": "BS-660",
+      "id": 17063,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62201": {
+      "result": "matched-issue",
+      "argus": "BS-658",
+      "id": 17061,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62233": {
+      "result": "matched-issue",
+      "argus": "CBF-21",
+      "id": 14602,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62311": {
+      "result": "matched-issue",
+      "argus": "BS-336",
+      "id": 2368,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62313": {
+      "result": "matched-issue",
+      "argus": "BS-334",
+      "id": 2366,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62487": {
+      "result": "no-record-returned"
+    },
+    "B10-62488": {
+      "result": "matched-issue",
+      "argus": "BS-632",
+      "id": 17035,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62489": {
+      "result": "no-record-returned"
+    },
+    "B10-62559": {
+      "result": "matched-issue",
+      "argus": "MA-31",
+      "id": 1512,
+      "kind": "issue",
+      "gaps": [
+        "links"
+      ]
+    },
+    "B10-62698": {
+      "result": "matched-issue",
+      "argus": "BS-332",
+      "id": 2364,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62699": {
+      "result": "matched-issue",
+      "argus": "BS-331",
+      "id": 2363,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62700": {
+      "result": "matched-issue",
+      "argus": "BS-330",
+      "id": 2362,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62701": {
+      "result": "matched-issue",
+      "argus": "BS-329",
+      "id": 2361,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62702": {
+      "result": "matched-issue",
+      "argus": "BS-328",
+      "id": 2360,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62703": {
+      "result": "matched-issue",
+      "argus": "BS-327",
+      "id": 2359,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62704": {
+      "result": "matched-issue",
+      "argus": "BS-326",
+      "id": 2358,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62705": {
+      "result": "matched-issue",
+      "argus": "BS-325",
+      "id": 2357,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62706": {
+      "result": "matched-issue",
+      "argus": "BS-629",
+      "id": 17032,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62711": {
+      "result": "matched-issue",
+      "argus": "BS-628",
+      "id": 17031,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62730": {
+      "result": "matched-issue",
+      "argus": "CA-617",
+      "id": 15345,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-62731": {
+      "result": "matched-issue",
+      "argus": "CA-346",
+      "id": 14898,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-62735": {
+      "result": "matched-issue",
+      "argus": "CA-233",
+      "id": 14651,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-62737": {
+      "result": "matched-issue",
+      "argus": "CA-236",
+      "id": 14654,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-62909": {
+      "result": "matched-issue",
+      "argus": "BS-625",
+      "id": 17028,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62940": {
+      "result": "matched-issue",
+      "argus": "BS-622",
+      "id": 17025,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62941": {
+      "result": "matched-issue",
+      "argus": "BS-621",
+      "id": 17024,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62942": {
+      "result": "matched-issue",
+      "argus": "BS-620",
+      "id": 17023,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62943": {
+      "result": "matched-issue",
+      "argus": "BS-619",
+      "id": 17022,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62944": {
+      "result": "matched-issue",
+      "argus": "BS-618",
+      "id": 17021,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62951": {
+      "result": "matched-issue",
+      "argus": "BS-611",
+      "id": 17014,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62952": {
+      "result": "matched-issue",
+      "argus": "BS-610",
+      "id": 17013,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-62959": {
+      "result": "matched-issue",
+      "argus": "BS-605",
+      "id": 17008,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63144": {
+      "result": "matched-issue",
+      "argus": "BS-45",
+      "id": 2073,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63158": {
+      "result": "matched-issue",
+      "argus": "BS-600",
+      "id": 17003,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63201": {
+      "result": "matched-issue",
+      "argus": "BS-41",
+      "id": 2069,
+      "kind": "issue",
+      "gaps": [
+        "links"
+      ]
+    },
+    "B10-63259": {
+      "result": "matched-issue",
+      "argus": "SB-45",
+      "id": 2503,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63348": {
+      "result": "no-record-returned"
+    },
+    "B10-63450": {
+      "result": "matched-issue",
+      "argus": "BS-594",
+      "id": 16997,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63515": {
+      "result": "matched-issue",
+      "argus": "BS-31",
+      "id": 2059,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63517": {
+      "result": "matched-issue",
+      "argus": "BS-30",
+      "id": 2058,
+      "kind": "issue",
+      "gaps": [
+        "children"
+      ]
+    },
+    "B10-63519": {
+      "result": "matched-issue",
+      "argus": "BS-423",
+      "id": 3958,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63551": {
+      "result": "matched-issue",
+      "argus": "BS-589",
+      "id": 16992,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63552": {
+      "result": "matched-issue",
+      "argus": "BS-588",
+      "id": 16991,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63553": {
+      "result": "matched-issue",
+      "argus": "BS-587",
+      "id": 16990,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63592": {
+      "result": "matched-issue",
+      "argus": "BS-586",
+      "id": 16989,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63594": {
+      "result": "matched-issue",
+      "argus": "BS-354",
+      "id": 2386,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63596": {
+      "result": "matched-issue",
+      "argus": "BS-353",
+      "id": 2385,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63597": {
+      "result": "matched-issue",
+      "argus": "BS-352",
+      "id": 2384,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63606": {
+      "result": "matched-issue",
+      "argus": "BS-350",
+      "id": 2382,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63642": {
+      "result": "matched-prd",
+      "argus": "PRD 210",
+      "id": 210,
+      "kind": "prd",
+      "gaps": [
+        "changeHistory",
+        "customFields",
+        "dates",
+        "links",
+        "people",
+        "sprints",
+        "status"
+      ]
+    },
+    "B10-63690": {
+      "result": "matched-issue",
+      "argus": "BS-349",
+      "id": 2381,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63691": {
+      "result": "matched-issue",
+      "argus": "BS-348",
+      "id": 2380,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63737": {
+      "result": "matched-issue",
+      "argus": "BS-343",
+      "id": 2375,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63774": {
+      "result": "matched-issue",
+      "argus": "MA-572",
+      "id": 15018,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63825": {
+      "result": "no-record-returned"
+    },
+    "B10-63826": {
+      "result": "no-record-returned"
+    },
+    "B10-63827": {
+      "result": "matched-issue",
+      "argus": "BS-585",
+      "id": 16988,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63917": {
+      "result": "matched-issue",
+      "argus": "MA-567",
+      "id": 15013,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63935": {
+      "result": "matched-issue",
+      "argus": "MA-565",
+      "id": 14996,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63936": {
+      "result": "matched-issue",
+      "argus": "MA-564",
+      "id": 14995,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63954": {
+      "result": "matched-issue",
+      "argus": "BS-582",
+      "id": 16985,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63971": {
+      "result": "matched-issue",
+      "argus": "BS-570",
+      "id": 16973,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-63990": {
+      "result": "matched-issue",
+      "argus": "CA-477",
+      "id": 15130,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64032": {
+      "result": "matched-issue",
+      "argus": "MA-359",
+      "id": 3602,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64044": {
+      "result": "matched-issue",
+      "argus": "BS-566",
+      "id": 16969,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64045": {
+      "result": "matched-issue",
+      "argus": "BS-565",
+      "id": 16968,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64063": {
+      "result": "matched-issue",
+      "argus": "BS-564",
+      "id": 16967,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64064": {
+      "result": "matched-issue",
+      "argus": "BS-563",
+      "id": 16966,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64087": {
+      "result": "matched-issue",
+      "argus": "BS-562",
+      "id": 16965,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-64107": {
+      "result": "matched-issue",
+      "argus": "MA-558",
+      "id": 14975,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64108": {
+      "result": "matched-issue",
+      "argus": "MA-557",
+      "id": 14974,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64110": {
+      "result": "matched-issue",
+      "argus": "MA-555",
+      "id": 14972,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64112": {
+      "result": "matched-issue",
+      "argus": "MA-553",
+      "id": 14970,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64161": {
+      "result": "matched-issue",
+      "argus": "MA-552",
+      "id": 14969,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64162": {
+      "result": "matched-issue",
+      "argus": "MA-551",
+      "id": 14941,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64279": {
+      "result": "matched-issue",
+      "argus": "BS-266",
+      "id": 2298,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64286": {
+      "result": "matched-issue",
+      "argus": "BS-264",
+      "id": 2296,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64290": {
+      "result": "matched-issue",
+      "argus": "CA-392",
+      "id": 15001,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64300": {
+      "result": "matched-issue",
+      "argus": "BS-263",
+      "id": 2295,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64367": {
+      "result": "matched-issue",
+      "argus": "CA-377",
+      "id": 14982,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64390": {
+      "result": "matched-issue",
+      "argus": "CA-29",
+      "id": 2996,
+      "kind": "issue",
+      "gaps": []
+    },
+    "B10-64443": {
+      "result": "not-in-argus"
+    },
+    "B10-64444": {
+      "result": "matched-issue",
+      "argus": "MA-10",
+      "id": 1491,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-64445": {
+      "result": "matched-issue",
+      "argus": "MA-9",
+      "id": 1490,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-64446": {
+      "result": "matched-issue",
+      "argus": "MA-8",
+      "id": 1489,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-64447": {
+      "result": "matched-issue",
+      "argus": "MA-7",
+      "id": 1488,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-64448": {
+      "result": "matched-issue",
+      "argus": "MA-6",
+      "id": 1487,
+      "kind": "issue",
+      "gaps": [
+        "parent"
+      ]
+    },
+    "B10-6943": {
+      "result": "not-in-argus"
+    }
+  },
+  "relatedKeys": {
+    "B10-51597": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 208",
+      "id": 208,
+      "kind": "prd"
+    },
+    "B10-56639": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 247",
+      "id": 247,
+      "kind": "prd"
+    },
+    "B10-57435": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 204",
+      "id": 204,
+      "kind": "prd"
+    },
+    "B10-57757": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 706",
+      "id": 706,
+      "kind": "prd"
+    },
+    "B10-58466": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 238",
+      "id": 238,
+      "kind": "prd"
+    },
+    "B10-58634": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 236",
+      "id": 236,
+      "kind": "prd"
+    },
+    "B10-58667": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 705",
+      "id": 705,
+      "kind": "prd"
+    },
+    "B10-59245": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 232",
+      "id": 232,
+      "kind": "prd"
+    },
+    "B10-59766": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 230",
+      "id": 230,
+      "kind": "prd"
+    },
+    "B10-61669": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 140",
+      "id": 140,
+      "kind": "prd"
+    },
+    "B10-62180": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 216",
+      "id": 216,
+      "kind": "prd"
+    },
+    "B10-62235": {
+      "result": "matched-prd",
+      "relation": "parent",
+      "argus": "PRD 203",
+      "id": 203,
+      "kind": "prd"
+    },
+    "B10-63904": {
+      "result": "matched-issue",
+      "relation": "child",
+      "argus": "PS-198",
+      "id": 14059,
+      "kind": "issue"
+    }
+  },
+  "unverifiedCandidates": {
+    "B10-61501": {
+      "candidate": "PRD 352",
+      "status": "UNVERIFIED"
+    },
+    "B10-64443": {
+      "candidate": "PRD 137",
+      "status": "UNVERIFIED"
+    }
+  }
+}

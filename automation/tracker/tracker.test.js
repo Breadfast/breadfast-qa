@@ -163,7 +163,7 @@ test('offline mode never calls Argus', async () => {
 
 test('a key outside the sweep is not-in-sweep, and a missing archive is archive-unavailable: nothing inferred', async () => {
   assert.equal((await createHistory({ archiveDir: fixtureArchive(), argus: fakeArgus() }).resolve('B10-404')).status, 'not-in-sweep');
-  const gone = await createHistory({ archiveDir: path.join(os.tmpdir(), 'no-such-archive-' + Date.now()), argus: fakeArgus() }).resolve('B10-1');
+  const gone = await createHistory({ archiveDir: path.join(os.tmpdir(), 'no-such-archive-' + Date.now()), keyMap: path.join(os.tmpdir(), 'no-such-map.json'), argus: fakeArgus() }).resolve('B10-1');
   assert.equal(gone.status, 'archive-unavailable');
   assert.equal(gone.argus, null);
 });
@@ -217,4 +217,59 @@ test('CLI: history works offline from the archive, and bad arguments exit 2', ()
   assert.equal(JSON.parse(r.stdout).status, 'archive-only');
   assert.match(r.stderr, /B10-4 · archive-only/);
   assert.equal(spawnSync(process.execPath, [cli], { encoding: 'utf8', env }).status, 2);
+});
+
+// ── D12: the committed keys-only map ───────────────────────────────────────────────────────────────
+
+const { build } = require('./build_key_map');
+
+test('build_key_map applies the errata and the re-check, and writes keys, ids and area names only', () => {
+  const map = build(fixtureArchive());
+  assert.equal(map.schema, 'jira-argus-keys/1');
+  assert.deepEqual(map.keys['B10-1'], { result: 'matched-issue', argus: 'BS-1', id: 101, kind: 'issue', gaps: [] });
+  assert.deepEqual(map.keys['B10-3'].gaps, ['checklist/AC', 'comments', 'status'], 'over-claimed "links" is dropped');
+  assert.equal(map.keys['B10-6'].restricted, true, 'restricted by the errata');
+  assert.deepEqual(map.keys['B10-7'], { result: 'matched-issue', argus: 'SB-7', id: 107, kind: 'issue', gaps: [] }, 'the re-check wins');
+  assert.deepEqual(map.keys['B10-4'], { result: 'not-in-argus' });
+  assert.deepEqual(map.unverifiedCandidates['B10-4'], { candidate: 'PRD 99', status: 'UNVERIFIED' }, 'no evidence text');
+  const text = JSON.stringify(map.keys) + JSON.stringify(map.relatedKeys) + JSON.stringify(map.unverifiedCandidates);
+  assert.doesNotMatch(text, /summary|description|comment on|Some Person|@|same title/);
+});
+
+test('without the archive, the committed map resolves the key and reports archive-held gaps as missing', async () => {
+  const keyMap = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'keymap-')), 'jira-argus-keys.json');
+  fs.writeFileSync(keyMap, JSON.stringify(build(fixtureArchive())));
+  const noArchive = path.join(os.tmpdir(), 'no-such-archive-' + Date.now());
+  const hist = (o = {}) => createHistory({ archiveDir: noArchive, keyMap, argus: fakeArgus(), ...o });
+  const h1 = await hist().resolve('B10-1');
+  assert.equal(h1.status, 'complete');
+  assert.equal(h1.argus.key, 'BS-1');
+  assert.equal(h1.sources[0].kind, 'committed-map');
+  const h2 = await hist().resolve('B10-2');
+  assert.equal(h2.status, 'incomplete');
+  assert.deepEqual(h2.completeness.missing.sort(), ['attachments', 'checklist/AC', 'comments']);
+  assert.ok(h2.notes.some((n) => /not on this machine/.test(n)));
+  const h4 = await hist().resolve('B10-4');
+  assert.equal(h4.status, 'archive-only');
+  assert.deepEqual(h4.candidates, [{ argus: 'PRD 99', status: 'unverified', evidence: 'details are in the local archive' }]);
+  assert.equal((await hist().resolve('B10-6')).status, 'restricted');
+  assert.equal((await hist().resolve('B10-5')).status, 'unresolved');
+  assert.equal((await hist().resolve('B10-404')).status, 'not-in-sweep');
+});
+
+test('the committed key map holds no text and no people', () => {
+  const file = path.join(__dirname, 'jira-argus-keys.json');
+  const map = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(map.schema, 'jira-argus-keys/1');
+  const allowed = new Set(['result', 'argus', 'id', 'kind', 'gaps', 'restricted', 'relation', 'candidate', 'status']);
+  for (const section of ['keys', 'relatedKeys', 'unverifiedCandidates']) {
+    for (const [k, e] of Object.entries(map[section])) {
+      assert.match(k, /^[A-Z][A-Z0-9]+-[0-9]+$/);
+      for (const [f, v] of Object.entries(e)) {
+        assert.ok(allowed.has(f), `${section}.${k}.${f} is not a keys-only field`);
+        if (typeof v === 'string') assert.match(v, /^[A-Za-z0-9 ./()-]+$/, `${section}.${k}.${f}`);
+      }
+    }
+  }
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /@/);
 });
