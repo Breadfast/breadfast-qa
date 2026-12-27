@@ -39,7 +39,11 @@ const cmds = {
     for (const c of sch) console.log('sched', c.id, c.type, c.name, c.starts_at, '→', c.ends_at);
   },
   async snapshot() {
-    const live = (await pc.api.list({ tab: 'live' })).json.items;
+    // live AND scheduled non-demo cards in the next hour (a just-restored set is still scheduled for a minute)
+    const soon = Date.now() + 3600000;
+    const live = [...(await pc.api.list({ tab: 'live' })).json.items, ...(await pc.api.list({ tab: 'scheduled' })).json.items
+      .filter((x) => new Date(x.starts_at).getTime() < soon)].filter((x) => !x.name.startsWith('Demo ·'));
+    if (!live.length) throw new Error('snapshot: no shared live/starting cards found — refusing to overwrite ' + SNAP);
     const full = [];
     for (const c of live) full.push((await pc.api.get(c.id)).json);
     fs.mkdirSync(OUT, { recursive: true });
