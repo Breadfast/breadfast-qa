@@ -19,4 +19,29 @@ npm run tracker -- where B10-57635                         # live lookup through
   inferred; unverified candidates are listed, never mapped. People fields are left out unless `--people`.
 - Archive location: env `QA_JIRA_ARCHIVE`, else `<repo>/JIRA-ARCHIVE-20261227/` (local, gitignored, never shared).
 
-Writes (bugs, comments, HLS checklists, evidence) join the contract in D4 phase 4.
+- Without the archive (a teammate's machine), keys still resolve through the committed keys-only map
+  `jira-argus-keys.json` (decision D12): Jira key → Argus key, id, kind and the names of the areas Argus lacks. Those
+  areas are then reported missing. Rebuild it from the archive with `npm run tracker:keymap` (`--check` reports drift).
+
+## Writes (D4 phase 4)
+
+```
+npm run tracker -- comment BS-31 --file <body.md> [--dry] [--allow-project <KEY>]
+npm run tracker -- set-parent BS-1500 BS-31 [--dry]
+npm run post-hls -- --story BS-31 --file <storyDir>/hls/hls.md [--dry] [--replace]
+npm run file-bug -- --spec <bug.json> [--dry] | --update <KEY> [--attach] | --verify <KEY>
+npm run argus-attach -- BS-1500 <files…> [--dry]
+```
+
+Every write follows the same three rules:
+1. **Allowlist first (D11).** The target must be one of the team's projects (`tracker.projects` in
+   `teams/<team>.json`), or the project of the story the write is on or under when the team tests stories there
+   (`tracker.storyProjects`). Anything else is refused before a request is sent, unless the operator passes
+   `--allow-project <KEY>`.
+2. **`--dry` sends nothing** and prints exactly what would be sent.
+3. **Success means a fresh read matched.** Each write is followed by a new read of the item and a comparison
+   (`automation/argus/verify.js`); a `200`/`201` alone is never reported as success. Re-running an identical HLS or
+   comment target changes nothing; filing a bug whose exact title already exists under the story is refused.
+
+The bug shape (report in the description, fields by name per project) is described at the top of
+`automation/argus/file_bug.js`; it is decision D9, pending the operator's ratification.

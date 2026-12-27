@@ -21,7 +21,7 @@ the tool call or as a public URL, so a local screenshot or recording cannot reac
 ## The adapter (D4): reads, phase 2
 
 `createArgus()` is the only way active workflows read Argus. Skills will reach it through the tracker contract
-(`automation/tracker/`, phase 3), not directly. Writes arrive in phase 4, each checked by a fresh read.
+(`automation/tracker/`, phase 3), not directly. Writes (phase 4) are described below.
 
 ```js
 const argus = require('./automation/argus').createArgus();
@@ -48,6 +48,24 @@ More API facts (checked 27 Dec 2026): `GET /projects/{key}/issues/{n}` returns t
 answers `{ panel: null }` for a native issue; the issue feed is paginated (`items`, `nextCursor`, `cursor=`);
 `jira/search` can answer empty or HTTP 500 transiently, so reads retry; a PRD's `document` is `{ id, projectRef }`
 or null and its `url` is an external link.
+
+## Writes, phase 4
+
+`writes.js` has one function per write route of the published reference (create and update an issue, set a field,
+comment, checklist and items, link). It only sends. The tracker contract checks the write allowlist (D11) before
+calling it and `verify.js` re-reads the item afterwards. A `POST` is never retried after it may have reached Argus
+(a retry could create a duplicate); `PATCH`, `PUT` and `DELETE` retry on 5xx and 429.
+
+- `file_bug.js` (`npm run file-bug`): the bug filer. It keeps the Jira filer's checks (no AC numbers, Environment
+  block for mobile only, marked and named evidence, operator voice), builds the report into the description,
+  resolves every field and option **by name** from the target project (ids differ per project), refuses duplicates,
+  attaches the evidence through `attach_files.js` and re-reads every value.
+- `post_hls.js` (`npm run post-hls`): the HLS as a native checklist, one item per scenario; the file may hold
+  nothing but the HLS; at most 20 scenarios unless `--max`.
+- `attach_files.js` also checks the allowlist now.
+- Read-back traps: the create answer lists `fieldValues: []`, and an issue read keeps custom field values in
+  `fields` (`fieldId`, `optionIds`, `value`), so verification reads `fields`.
+- `live-write.test.js` runs only with `ARGUS_SANDBOX=<sandbox key>` (access item A7) and refuses any squad project.
 
 ## Argus API facts (checked 2026-12-23)
 

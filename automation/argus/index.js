@@ -7,18 +7,19 @@
  *   await argus.requireAuth();
  *   const { ref, item } = await argus.getIssue('BS-31');
  *
- * Phase 2 ships reads only. Writes (bug filing, comments, HLS checklists, evidence) arrive in phase 4, each
- * verified by a fresh read before it reports success.
+ * Reads (phase 2) and writes (phase 4). The writes only send; the tracker contract checks the write allowlist
+ * (D11) before calling them and verifies each one with a fresh read (verify.js) before reporting success.
  */
 const { createClient, ArgusError } = require('./client');
 const { createReads } = require('./reads');
+const { createWrites } = require('./writes');
 const { parseIssueRef, isJiraKey } = require('./keys');
 
 /** @param {Parameters<typeof createClient>[0] & Parameters<typeof createReads>[1]} [opts] */
 function createArgus(opts = {}) {
   const client = createClient(opts);
   const reads = createReads(client, opts);
-  return { client, whoami: client.whoami, requireAuth: client.requireAuth, ...reads };
+  return { client, whoami: client.whoami, requireAuth: client.requireAuth, ...reads, writes: createWrites(client) };
 }
 
 module.exports = { createArgus, ArgusError, parseIssueRef, isJiraKey };

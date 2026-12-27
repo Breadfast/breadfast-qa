@@ -19,6 +19,9 @@
     "card-sandbox": "node automation/card-sandbox/server.js",
     "argus-attach": "node automation/argus/attach_files.js",
     "tracker": "node automation/tracker/cli.js",
+    "file-bug": "node automation/argus/file_bug.js",
+    "post-hls": "node automation/argus/post_hls.js",
+    "tracker:keymap": "node automation/tracker/build_key_map.js",
     "secret-scan": "node scripts/secret-scan.mjs",
     "hooks:install": "git config core.hooksPath .githooks"
   },

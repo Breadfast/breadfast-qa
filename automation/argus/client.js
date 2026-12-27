@@ -12,7 +12,10 @@
  *     UPSTREAM (5xx, network, retries exhausted)
  * - GET /me answers 200 even for a bad key; only `authenticated: true` proves the key works.
  *
- * Writes are not part of this phase; they arrive with read-back verification in D4 phase 4.
+ * Writes (D4 phase 4) go through send(): JSON bodies, the same error codes. A POST is NEVER retried once it
+ * may have reached Argus (a retry could create a duplicate); only a refused connection before any response
+ * is retried. PATCH, PUT and DELETE are retried on 5xx and 429 like reads. A write is not "done" until a
+ * fresh read shows it (automation/argus/verify.js); the client only reports what Argus answered.
  */
 
 const STATUS_CODE = { 400: 'INVALID', 401: 'AUTH', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT', 413: 'TOO_LARGE', 422: 'INVALID', 429: 'RATE_LIMITED' };
@@ -87,6 +90,47 @@ function createClient(opts = {}) {
     throw last;
   }
 
+  /**
+   * A write: method POST | PATCH | PUT | DELETE, a JSON body (or none). Returns the parsed body (null for 204).
+   * Throws ArgusError. The key never appears in a message.
+   */
+  async function send(method, route, body) {
+    const m = String(method).toUpperCase();
+    if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(m)) throw new ArgusError({ code: 'INVALID', method: m, route, message: `send: unsupported method ${m}` });
+    const url = apiBase + route;
+    const idempotent = m !== 'POST';
+    let last = null;
+    for (let attempt = 1; attempt <= retries; attempt++) {
+      let res;
+      try {
+        requests++;
+        res = await fetchImpl(url, { method: m, headers: { ...auth(), accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+          body: body === undefined ? undefined : JSON.stringify(body) });
+      } catch (e) {
+        // A connection refused before sending is safe to retry; anything else may have reached Argus.
+        const notSent = e && (e.code === 'ECONNREFUSED' || (e.cause && e.cause.code === 'ECONNREFUSED'));
+        last = new ArgusError({ code: 'UPSTREAM', method: m, route, message: `${m} ${route}: network error (${e.message})${idempotent || notSent ? '' : '; it may or may not have been applied: read before retrying'}` });
+        if ((idempotent || notSent) && attempt < retries) { await sleep(backoffMs * attempt); continue; }
+        throw last;
+      }
+      if (res.status >= 500 || res.status === 429) {
+        last = new ArgusError({ code: res.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM', http: res.status, method: m, route,
+          message: `${m} ${route} → ${res.status}${idempotent ? ` after ${attempt} attempt(s)` : '; not retried (a retry could duplicate it): read before retrying'}` });
+        if (idempotent && attempt < retries) { await sleep(backoffMs * attempt); continue; }
+        throw last;
+      }
+      const text = res.status === 204 ? '' : await res.text();
+      let parsed = null;
+      try { parsed = text ? JSON.parse(text) : null; } catch { parsed = text; }
+      if (res.status < 200 || res.status >= 300) {
+        const why = parsed && typeof parsed === 'object' && parsed.error ? `: ${String(parsed.error).slice(0, 300)}` : '';
+        throw new ArgusError({ code: STATUS_CODE[res.status] || 'UPSTREAM', http: res.status, method: m, route, message: `${m} ${route} → ${res.status}${why}` });
+      }
+      return parsed;
+    }
+    throw last;
+  }
+
   /** { authenticated, userId }. Never throws for a rejected key: the caller decides. */
   async function whoami() {
     const me = await get('/me');
@@ -103,7 +147,7 @@ function createClient(opts = {}) {
     return w;
   }
 
-  return { apiBase, webBase, get, whoami, requireAuth, get requests() { return requests; } };
+  return { apiBase, webBase, get, send, whoami, requireAuth, get requests() { return requests; } };
 }
 
 module.exports = { createClient, ArgusError };

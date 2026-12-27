@@ -72,13 +72,17 @@ function sha256(buf) {
 
 function usage(msg) {
   if (msg) console.error(`ERROR: ${msg}\n`);
-  console.error('Usage: node automation/argus/attach_files.js <ISSUE-KEY> <file> [<file> ...] [--dry] [--replace]');
+  console.error('Usage: node automation/argus/attach_files.js <ISSUE-KEY> <file> [<file> ...] [--dry] [--replace] [--allow-project <KEY>]');
   console.error('  e.g. node automation/argus/attach_files.js BS-414 ~/Downloads/BS-414/actual.png ~/Downloads/BS-414/F-01.mp4');
   process.exit(2);
 }
 
 async function main(argv) {
   const creds = require('../config/credentials');
+  // --allow-project <KEY> takes a value; take it out before the flag/file split.
+  let allowProject = null;
+  const ai = argv.indexOf('--allow-project');
+  if (ai >= 0) { allowProject = argv[ai + 1] || ''; argv = argv.filter((_, i) => i !== ai && i !== ai + 1); }
   const flags = new Set(argv.filter(a => a.startsWith('-')));
   for (const f of flags) if (!FLAGS.has(f)) usage(`unknown option ${f}`);
   if (flags.has('--help') || flags.has('-h')) usage();
@@ -86,6 +90,16 @@ async function main(argv) {
   const ref = parseIssueRef(issueArg);
   if (!ref) usage(`"${issueArg || ''}" is not an Argus issue key like BS-414`);
   if (!fileArgs.length) usage('name at least one file to attach');
+
+  // D11 write allowlist: evidence goes only to the team's projects, or to a story project the team tests.
+  {
+    const team = require('../config/team');
+    let profile;
+    try { profile = team.loadTeam(); } catch (e) { usage(`${e.message} (the write allowlist needs the team profile)`); }
+    let ok;
+    try { ok = team.checkWritable(profile, ref.project, { storyProject: ref.project, allowProject }); } catch (e) { usage(e.message); }
+    if (!ok.ok) usage(ok.reason);
+  }
 
   // Local checks first: nothing goes out for a list with a missing or duplicate file.
   const files = fileArgs.map(p => {
