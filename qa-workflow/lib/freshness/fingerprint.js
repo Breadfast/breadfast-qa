@@ -53,6 +53,33 @@ function fingerprintJira(issue) {
 }
 
 /**
+ * Canonical text hashed for a story-snapshot/1 (the tracker, Argus; D4). Same layout as the Jira-era hash:
+ * summary = title, description, ac = every non-description AC source (PRD doc text, Google Doc link, archived
+ * Jira checklist), comments by id. The description is hashed once, as itself.
+ * @param {{title?:string, description?:string, ac?:{sources?:Array}, comments?:Array<{id:any, body:string}>}} s
+ */
+function normalizeSnapshot(s) {
+  const acText = ((s && s.ac && s.ac.sources) || []).filter((x) => x.kind !== 'description')
+    .map((x) => x.text || (x.items || []).join('\n') || x.url || '').join('\n##\n');
+  return normalizeJira({ summary: s && s.title, description: s && s.description, ac: acText,
+    comments: ((s && s.comments) || []).map((c) => ({ id: String(c.id), body: c.body })) });
+}
+
+/**
+ * Fingerprint a story snapshot → the shape stored under sources.tracker.
+ * @returns {{platform:string, key:(string|null), updated:(string|null), hash:string, fieldsHashed:string[]}}
+ */
+function fingerprintTracker(s) {
+  return {
+    platform: (s && s.ref && s.ref.platform) || 'argus',
+    key: (s && s.ref && s.ref.key) || null,
+    updated: (s && (s.updated || s.fetchedAt)) || null,
+    hash: sha256(normalizeSnapshot(s)),
+    fieldsHashed: ['summary', 'description', 'ac', 'comments'],
+  };
+}
+
+/**
  * The single figma fingerprint used in derivedFrom.figma and staleness checks.
  * Prefer framesHash (confirms the compared frames actually changed); else
  * fall back to sha256(version + sorted(nodeIds)). See contract §4.
@@ -73,4 +100,4 @@ function fileChecksum(filePath) {
   }
 }
 
-module.exports = { sha256, normalizeText, normalizeJira, fingerprintJira, fingerprintFigma, fileChecksum };
+module.exports = { sha256, normalizeText, normalizeJira, fingerprintJira, normalizeSnapshot, fingerprintTracker, fingerprintFigma, fileChecksum };

@@ -25,7 +25,7 @@ function cmpVer(a, b) {
 
 /**
  * @param {object} qaState  parsed qa-state.json ({ sources, artifacts, domains })
- * @param {object} live     { jira: (string|{hash}), figma: (string|object), domains: {id:{version,checksum}} }
+ * @param {object} live     { tracker: (string|{hash}) — or the legacy jira —, figma: (string|object), domains: {id:{version,checksum}} }
  * @param {object} io       { exists(relPath)->bool, checksum(relPath)->string|null }
  * @param {object} [opts]   { expected?:string[], generators?:{key:'name@x.y'}, materiality?:(key)=>bool }
  * @returns {{reuse:string[], stale:string[], modified:Array<{key,newChecksum}>, conflicts:Array<{key,reasons}>, reasons:object, sourceChanged:{jira:boolean,figma:boolean}}}
@@ -39,14 +39,21 @@ function reconcile(qaState, live, io, opts = {}) {
   const generators = opts.generators || {};
   const materiality = opts.materiality;
 
-  const liveJiraHash = typeof live.jira === 'string' ? live.jira : (live.jira && live.jira.hash) || null;
+  // The story source is the tracker (Argus) since D4; `jira` is accepted as its legacy alias, for both the live
+  // input and an artifact's provenance. A caller that still passes `live.jira` sees the old reason labels.
+  const hashOf = (v) => (typeof v === 'string' ? v : (v && v.hash) || null);
+  const legacyCaller = live.tracker == null && live.jira != null;
+  const SRC = legacyCaller ? 'jira' : 'tracker';
+  const liveTrackerHash = hashOf(live.tracker != null ? live.tracker : live.jira);
+  const storedSource = (qaState.sources && (qaState.sources.tracker || qaState.sources.jira)) || null;
   const liveFigmaFp = typeof live.figma === 'string' ? live.figma : (live.figma ? fingerprintFigma(live.figma) : null);
-  const sourceLive = { jira: liveJiraHash, figma: liveFigmaFp };
+  const sourceLive = { tracker: liveTrackerHash, figma: liveFigmaFp };
   const liveDomains = live.domains || {};
   const storedDomains = qaState.domains || {};
 
   const sourceChanged = {
-    jira: liveJiraHash != null && !!(qaState.sources && qaState.sources.jira) && qaState.sources.jira.hash !== liveJiraHash,
+    tracker: liveTrackerHash != null && !!storedSource && storedSource.hash !== liveTrackerHash,
+    jira: liveTrackerHash != null && !!storedSource && storedSource.hash !== liveTrackerHash, // legacy alias
     figma: liveFigmaFp != null && !!(qaState.sources && qaState.sources.figma) && fingerprintFigma(qaState.sources.figma) !== liveFigmaFp,
   };
 
@@ -62,9 +69,11 @@ function reconcile(qaState, live, io, opts = {}) {
     for (const s of (DAG[key] ? DAG[key].sources : [])) {
       const liveFp = sourceLive[s];
       if (liveFp == null) continue; // can't compare → skip
-      const stored = rec.derivedFrom && rec.derivedFrom[s];
-      if (stored == null) out.push('no-provenance:' + s);
-      else if (stored !== liveFp) out.push('source-changed:' + s);
+      const df = rec.derivedFrom || {};
+      const stored = s === 'tracker' ? (df.tracker != null ? df.tracker : df.jira) : df[s];
+      const label = s === 'tracker' ? SRC : s;
+      if (stored == null) out.push('no-provenance:' + label);
+      else if (stored !== liveFp) out.push('source-changed:' + label);
     }
     return out;
   };
@@ -89,10 +98,10 @@ function reconcile(qaState, live, io, opts = {}) {
     if (genNewer(rec, key)) hard.push('generator-version');
     if ((rec.domains || []).some(domainChanged)) hard.push('domain-changed');
 
-    // Materiality gate (clarifications): if the only reason is a jira source change, defer to opts.materiality.
+    // Materiality gate (clarifications): if the only reason is a story-source (tracker/jira) change, defer to opts.materiality.
     let gated = false;
     if (DAG[key] && DAG[key].materialityGate && hard.length > 0 &&
-        hard.every((r) => r === 'source-changed:jira' || r === 'no-provenance:jira')) {
+        hard.every((r) => /^(source-changed|no-provenance):(tracker|jira)$/.test(r))) {
       const material = materiality ? !!materiality(key) : true;
       gated = !material;
     }

@@ -11,6 +11,7 @@
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const TICKET = /^[A-Z][A-Z0-9]+-[0-9]+$/;
+const ARGUS_KEY = /^[A-Z][A-Z0-9]{0,9}-[0-9]+$/;
 const KEY = /^[a-z][a-z0-9-]*$/;
 const GEN = /^[a-z0-9-]+@[0-9]+\.[0-9]+$/;
 const NODE = /^[0-9]+[:-][0-9]+$/;
@@ -41,13 +42,17 @@ function validateQaState(s) {
   // sources
   if (!isObj(s.sources)) err('sources', 'required object');
   else {
-    const j = s.sources.jira;
-    if (!isObj(j)) err('sources.jira', 'required object');
-    else {
-      if (typeof j.updated !== 'string') err('sources.jira.updated', 'required date-time string');
-      if (!SHA256.test(String(j.hash))) err('sources.jira.hash', 'must be sha256');
-      if (j.fieldsHashed != null && (!Array.isArray(j.fieldsHashed) || !j.fieldsHashed.every((f) => FIELDS.includes(f))))
-        err('sources.jira.fieldsHashed', 'must be a subset of ' + FIELDS.join('|'));
+    // The story source: sources.tracker (Argus, since D4) or the legacy sources.jira (Jira-era stories).
+    const t = s.sources.tracker, j = s.sources.jira;
+    if (t == null && j == null) err('sources', 'requires sources.tracker (or the legacy sources.jira)');
+    for (const [name, src] of [['tracker', t], ['jira', j]]) {
+      if (src == null) continue;
+      if (!isObj(src)) { err(`sources.${name}`, 'must be an object'); continue; }
+      if (typeof src.updated !== 'string') err(`sources.${name}.updated`, 'required date-time string');
+      if (!SHA256.test(String(src.hash))) err(`sources.${name}.hash`, 'must be sha256');
+      if (src.fieldsHashed != null && (!Array.isArray(src.fieldsHashed) || !src.fieldsHashed.every((f) => FIELDS.includes(f))))
+        err(`sources.${name}.fieldsHashed`, 'must be a subset of ' + FIELDS.join('|'));
+      if (name === 'tracker' && !['argus', 'jira'].includes(src.platform)) err('sources.tracker.platform', 'must be argus or jira');
     }
     const f = s.sources.figma;
     if (f != null) {
@@ -60,6 +65,26 @@ function validateQaState(s) {
           err('sources.figma.framesHash', 'must be sha256 or null');
       }
     }
+  }
+
+  // tracker (optional, D4): where the story lives now, and the Jira key it was imported from
+  if (s.tracker != null) {
+    const tr = s.tracker;
+    if (!isObj(tr)) err('tracker', 'must be an object');
+    else {
+      if (tr.platform !== 'argus') err('tracker.platform', 'must be argus');
+      if (typeof tr.key !== 'string' || !ARGUS_KEY.test(tr.key)) err('tracker.key', 'must match ' + ARGUS_KEY);
+      if (tr.id != null && !Number.isInteger(tr.id)) err('tracker.id', 'must be an integer or null');
+      if (tr.importedFrom != null && !TICKET.test(String(tr.importedFrom))) err('tracker.importedFrom', 'must be a Jira key or null');
+    }
+  }
+  // rebaselines (optional, D4): operator-attributed moves of a story's provenance from Jira to the tracker
+  if (s.rebaselines != null) {
+    if (!Array.isArray(s.rebaselines)) err('rebaselines', 'must be an array');
+    else s.rebaselines.forEach((r, i) => {
+      if (!isObj(r) || typeof r.by !== 'string' || !r.by) err(`rebaselines.${i}.by`, 'required string');
+      if (!isObj(r) || typeof r.reason !== 'string' || !r.reason) err(`rebaselines.${i}.reason`, 'required string');
+    });
   }
 
   // domains (optional)

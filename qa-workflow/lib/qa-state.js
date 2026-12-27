@@ -13,7 +13,7 @@ const FILENAME = 'qa-state.json';
 
 /** A fresh, schema-valid skeleton for a new story. */
 function newState(ticket) {
-  return { schemaVersion: 1, ticket, updatedAt: null, sources: { jira: null }, artifacts: {} };
+  return { schemaVersion: 1, ticket, updatedAt: null, sources: {}, artifacts: {} };
 }
 
 /** Load <storyDir>/qa-state.json, or null if it does not exist. */

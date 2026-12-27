@@ -76,18 +76,30 @@
     "sources": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "jira"
-      ],
-      "description": "Current known fingerprints of the story's inputs.",
+      "description": "Current known fingerprints of the story's inputs. The story source is `tracker` (Argus, since D4, 27 Dec 2026); Jira-era stories keep the legacy `jira` source and stay valid.",
       "properties": {
+        "tracker": {
+          "$ref": "#/$defs/trackerSource"
+        },
         "jira": {
           "$ref": "#/$defs/jiraSource"
         },
         "figma": {
           "$ref": "#/$defs/figmaSource"
         }
-      }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "tracker"
+          ]
+        },
+        {
+          "required": [
+            "jira"
+          ]
+        }
+      ]
     },
     "domains": {
       "type": "object",
@@ -147,6 +159,89 @@
       },
       "additionalProperties": {
         "$ref": "#/$defs/coverageChangeRecord"
+      }
+    },
+    "tracker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform",
+        "key"
+      ],
+      "description": "Where the story lives now (D4). A Jira-era folder keeps its name and records the Jira key it was imported from.",
+      "properties": {
+        "platform": {
+          "const": "argus"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]+$"
+        },
+        "id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "importedFrom": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z][A-Z0-9]+-[0-9]+$"
+        }
+      }
+    },
+    "rebaselines": {
+      "type": "array",
+      "description": "Operator-attributed moves of provenance from Jira to the tracker (qa-cli rebaseline).",
+      "items": {
+        "type": "object",
+        "required": [
+          "at",
+          "by",
+          "reason"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "from": {
+            "type": "object"
+          },
+          "to": {
+            "type": "object"
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skipped": {
+            "type": "array"
+          }
+        }
       }
     }
   },
@@ -289,7 +384,8 @@
           "uniqueItems": true,
           "description": "Exactly which fields fed the hash."
         }
-      }
+      },
+      "description": "LEGACY (Jira is retired, D4): the fingerprint of a Jira-era story, from an archived issue JSON."
     },
     "figmaSource": {
       "type": "object",
@@ -384,7 +480,7 @@
         },
         "derivedFrom": {
           "type": "object",
-          "description": "Fingerprints of the sources/upstream-artifacts used at generation time, keyed by name (jira | figma | <artifactKey>). Values are the sha256 that were current when this artifact was produced; a mismatch vs. the live fingerprint marks it stale.",
+          "description": "Fingerprints of the sources/upstream-artifacts used at generation time, keyed by name (tracker | figma | <artifactKey>; legacy jira). Values are the sha256 that were current when this artifact was produced; a mismatch vs. the live fingerprint marks it stale.",
           "propertyNames": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]*$"
@@ -505,6 +601,54 @@
         },
         "note": {
           "type": "string"
+        }
+      }
+    },
+    "trackerSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform",
+        "updated",
+        "hash"
+      ],
+      "description": "The story fingerprint from its tracker snapshot (story-snapshot/1): qa-cli fingerprint.",
+      "properties": {
+        "platform": {
+          "type": "string",
+          "enum": [
+            "argus",
+            "jira"
+          ]
+        },
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]+$"
+        },
+        "updated": {
+          "type": "string",
+          "description": "The item update time, else the snapshot fetch time."
+        },
+        "hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "fieldsHashed": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "description",
+              "ac",
+              "comments",
+              "attachments",
+              "links"
+            ]
+          },
+          "uniqueItems": true
         }
       }
     }

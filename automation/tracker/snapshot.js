@@ -7,19 +7,12 @@
  * source with its origin; decomposing them into clauses stays with the story-analysis skill.
  * Attachment download URLs are left out on purpose: Argus serves them publicly, without auth.
  */
-const crypto = require('crypto');
-const { normalizeJira } = require('../../qa-workflow/lib/freshness/fingerprint');
+const { fingerprintTracker } = require('../../qa-workflow/lib/freshness/fingerprint');
 
 const SCHEMA = 'story-snapshot/1';
 
-/** The freshness hash: the same normalisation as the Jira-era hash, over the Argus content. */
-function snapshotHash(s) {
-  const acText = (s.ac.sources || []).filter((x) => x.kind !== 'description')
-    .map((x) => x.text || (x.items || []).join('\n') || x.url || '').join('\n##\n');
-  const canonical = normalizeJira({ summary: s.title, description: s.description, ac: acText,
-    comments: (s.comments || []).map((c) => ({ id: String(c.id), body: c.body })) });
-  return crypto.createHash('sha256').update(canonical).digest('hex');
-}
+/** The freshness hash: qa-workflow's own snapshot fingerprint, so a story's hash is computed one way only. */
+const snapshotHash = (s) => fingerprintTracker(s).hash;
 
 /**
  * @param {string|number} key  an Argus key (BS-31, breadfast.BS-31) or id
@@ -54,6 +47,7 @@ async function buildSnapshot(key, { argus, history }) {
     type: type ? type.name : null,
     title: item.title,
     state,
+    updated: item.updatedAt || null,
     priority: item.priority || null,
     description: item.description || '',
     prd,

@@ -60,9 +60,25 @@ test('non-sha256 derivedFrom value rejected', () => {
   assert.ok(validateQaState(s).errors.some((e) => e.path === 'artifacts.requirements.derivedFrom.jira'));
 });
 
-test('missing sources.jira rejected', () => {
+test('a state with neither story source is rejected (sources.tracker, or the legacy sources.jira)', () => {
   const s = valid(); delete s.sources.jira;
-  assert.ok(validateQaState(s).errors.some((e) => e.path === 'sources.jira'));
+  assert.ok(validateQaState(s).errors.some((e) => e.path === 'sources' && /sources\.tracker/.test(e.message)));
+});
+
+test('D4: sources.tracker alone is valid; a tracker block names the Argus key and the Jira key it came from', () => {
+  const s = valid();
+  s.sources.tracker = { platform: 'argus', key: 'BS-31', updated: '2026-12-27T00:00:00Z', hash: H, fieldsHashed: ['summary', 'description', 'ac', 'comments'] };
+  delete s.sources.jira;
+  s.tracker = { platform: 'argus', key: 'BS-31', id: 2059, importedFrom: 'B10-63515' };
+  assert.deepEqual(validateQaState(s).errors, []);
+  s.sources.tracker.platform = 'trello';
+  s.tracker.key = 'bs-31';
+  const paths = validateQaState(s).errors.map((e) => e.path);
+  assert.ok(paths.includes('sources.tracker.platform') && paths.includes('tracker.key'));
+});
+
+test('D4: a legacy Jira-era state (sources.jira only) stays valid', () => {
+  assert.deepEqual(validateQaState(valid()).errors, []);
 });
 
 test('non-object root rejected', () => {
