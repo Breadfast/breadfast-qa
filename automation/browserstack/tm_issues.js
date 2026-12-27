@@ -44,12 +44,15 @@ function isArgusKey(value, profile) {
  * Split `issues` values into what is sent and what is left out until A8.
  * @param {Array<string>} values  the values the caller would have sent before
  * @param {object|null} profile   the team profile (team.tryLoadTeam()), or null
+ * @param {{ scope?: 'case'|'run' }} [opts]  A8 was checked on 27 Dec 2026 for TEST CASES: Test Management stores
+ *   an Argus key in a case's `issues` (it types every key as a Jira issue). Runs and results were not checked, so
+ *   with scope 'run' (the default) an Argus key is still left out there.
  * @returns {{ issues: string[], omitted: string[] }} `issues` keeps the original order and values
  */
-function splitIssues(values, profile) {
+function splitIssues(values, profile, { scope = 'run' } = {}) {
   const issues = [];
   const omitted = [];
-  for (const v of values || []) (isArgusKey(v, profile) ? omitted : issues).push(v);
+  for (const v of values || []) (scope !== 'case' && isArgusKey(v, profile) ? omitted : issues).push(v);
   return { issues, omitted: [...new Set(omitted.map((k) => String(k).trim()))] };
 }
 
@@ -57,7 +60,7 @@ function splitIssues(values, profile) {
 function omittedNotice(omitted) {
   if (!omitted || !omitted.length) return '';
   return `BrowserStack "issues": left out ${omitted.join(', ')} (Argus key${omitted.length > 1 ? 's' : ''}). `
-    + 'Whether Test Management accepts a non-Jira key there is not verified yet (open item A8); Jira-era keys are still sent.';
+    + 'A8 confirmed it for test cases on 27 Dec 2026, not yet for runs and results; Jira-era keys are still sent.';
 }
 
 module.exports = { jiraProject, isIssueKey, isJiraEraKey, isArgusKey, splitIssues, omittedNotice };

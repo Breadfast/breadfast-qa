@@ -88,7 +88,7 @@ const casesModule = require(path.resolve(CASES_PATH));
 const { ISSUES } = casesModule;
 // The story key the generator exports: a Jira-era key goes into every case's `issues` exactly as before; an Argus
 // key is left out of the payload until A8 (BrowserStack accepting a non-Jira key there) is checked.
-const ISSUES_SPLIT = splitIssues([ISSUES], team.tryLoadTeam());
+const ISSUES_SPLIT = splitIssues([ISSUES], team.tryLoadTeam(), { scope: 'case' });
 const issuesField = () => (ISSUES_SPLIT.omitted.length ? {} : { issues: ISSUES_SPLIT.issues });
 // Name the contract violation instead of dying on `undefined.length` further down. Story generators
 // written before this tool was promoted export lowercase `cases`; accept that spelling with a warning.

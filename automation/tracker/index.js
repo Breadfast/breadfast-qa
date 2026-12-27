@@ -50,9 +50,33 @@ function createTracker(opts = {}) {
     return c;
   }
 
-  /** Add a markdown comment to an issue and read it back. */
+  /**
+   * A PRD belongs to projects by id (prd.projectIds). The write is allowed when one of them is a project the
+   * team may write to (its own, or one whose stories it tests).
+   */
+  async function guardPrd(prd, allowProject) {
+    if (profile === undefined) profile = team.loadTeam();
+    const t = team.trackerProfile(profile);
+    const keys = [...new Set([...t.projects, ...t.storyProjects, ...(allowProject ? [allowProject] : [])])];
+    const ids = new Map();
+    for (const k of keys) { try { const p = await argus.getProject(k); if (p && p.project) ids.set(p.project.id, k); } catch { /* unreadable project: not writable */ } }
+    const hit = (prd.projectIds || []).map((id) => ids.get(id)).find(Boolean);
+    if (!hit) throw fail('NOT_ALLOWED', `PRD ${prd.id} belongs to no project in this team's write allowlist (${keys.join(', ')}). Pass --allow-project <KEY> only if you mean to write there.`);
+    return hit;
+  }
+
+  /** Add a markdown comment to an issue (or to a PRD: "PRD <n>") and read it back. */
   async function addComment(key, body, { dry = false, allowProject = null } = {}) {
     if (!String(body || '').trim()) throw fail('INVALID', 'the comment is empty');
+    const prdId = prdIdOf(key);
+    if (prdId != null) {
+      const ctx = await argus.prdContext(prdId);
+      const ref = { platform: 'argus', kind: 'prd', key: `PRD ${prdId}`, id: prdId, project: await guardPrd({ ...(ctx.prd || {}), id: prdId }, allowProject), url: null };
+      if (dry) return { ok: true, dry: true, ref, would: { route: `POST /prds/${prdId}/comments`, body } };
+      const c = await argus.writes.addPrdComment(prdId, body);
+      const fresh = await argus.prdContext(prdId);
+      return verify.result(ref, verify.diffComment(fresh.comments, { id: c && c.id, body }), { commentId: c && c.id });
+    }
     const { ref, item } = await argus.getIssue(key);
     guard(ref.project, { storyProject: ref.project, allowProject });
     if (dry) return { ok: true, dry: true, ref, would: { route: `POST /issues/${item.id}/comments`, body } };

@@ -9,6 +9,7 @@
  *   PATCH  /issues/{issueId}                      update an issue (title, description, parentId, prdId, priority, labelIds…)
  *   PUT    /issues/{issueId}/fields/{fieldId}     set one custom field ({ value } or { optionIds })
  *   POST   /issues/{issueId}/comments             add a comment ({ body }, markdown)
+ *   POST   /prds/{prdId}/comments                 comment on a PRD ({ body })
  *   POST   /issues/{issueId}/checklists           add a checklist ({ title })
  *   POST   /checklists/{checklistId}/items        add an item ({ content })
  *   PATCH  /checklists/items/{itemId}             edit an item ({ content, done })
@@ -39,6 +40,10 @@ function createWrites(client) {
     addComment: (issueId, body) => {
       if (!String(body || '').trim()) throw new ArgusError({ code: 'INVALID', method: 'POST', route: '/issues/{issueId}/comments', message: 'addComment: empty body' });
       return client.send('POST', `/issues/${num(issueId, 'issueId')}/comments`, { body: String(body) });
+    },
+    addPrdComment: (prdId, body) => {
+      if (!String(body || '').trim()) throw new ArgusError({ code: 'INVALID', method: 'POST', route: '/prds/{prdId}/comments', message: 'addPrdComment: empty body' });
+      return client.send('POST', `/prds/${num(prdId, 'prdId')}/comments`, { body: String(body) });
     },
     createChecklist: (issueId, title) => client.send('POST', `/issues/${num(issueId, 'issueId')}/checklists`, { title: String(title) }),
     addChecklistItem: (checklistId, content) => client.send('POST', `/checklists/${num(checklistId, 'checklistId')}/items`, { content: String(content) }),

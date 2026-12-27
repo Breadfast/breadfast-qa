@@ -114,10 +114,9 @@ diagnose before escalating.
      2026-11-26): write `execution-reports/manual-run.json` from `manual-results/` (real per-case status — passed /
      failed with its bug key / skipped for deferred cases — never a blanket "passed") and run
      `node automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json`.
-     Bug keys go in each case's `issues`: Jira-era runs keep their `B10-<n>` keys; **leave Argus keys out of `issues`
-     until A8 is checked** and name them in the case `description` instead.
-     <!-- TODO(argus): A8 — whether BrowserStack Test Management accepts a non-Jira key in `issues` is unverified;
-          create_manual_run.js also puts the story key (SPEC.story) in `issues`. -->
+     Bug keys go in each result's `issues`: Jira-era runs keep their `B10-<n>` keys; **an Argus key stays out of run
+     and result `issues`** (the A8 check of 27 Dec 2026 covered test cases only) and is named in the result
+     `description` instead. The script drops it and prints one line.
      It is a
      separate run from the automated one, and it exits 1 unless every page reads back with every case attached and
      its status matching. A later story once skipped this until the operator asked: the step existed only in a story folder.

@@ -339,3 +339,17 @@ test('remove-attachment: exact name or id, refuses an ambiguous name, dry sends 
   assert.equal(r.ok, true); assert.deepEqual(argus.deleted, ['a3']);
   await assert.rejects(createTracker({ argus, history: {}, team: { id: 'x', tracker: { projects: ['MA'] } } }).removeAttachment('BS-60', 'actual-x.png'), (e) => e.code === 'NOT_ALLOWED');
 });
+
+test('a PRD comment: allowed only when the PRD belongs to a team project, dry sends nothing, read back after', async () => {
+  const posted = [];
+  const argus = { ...fakeArgus(),
+    async getProject(k) { return { project: { id: { BS: 3, MA: 9 }[k] } }; },
+    async prdContext(id) { return { prd: { title: 'P', projectIds: id === 233 ? [3] : [77] }, comments: posted.map((b, i) => ({ id: i + 1, body: b })), stories: [], attachments: [], doc: null }; },
+    writes: { async addPrdComment(id, body) { posted.push(body); return { id: posted.length }; } } };
+  const t = createTracker({ argus, history: {}, team: { id: 'cards', tracker: { projects: ['BS'], storyProjects: ['MA'] } } });
+  const dry = await t.addComment('PRD 233', 'restored', { dry: true });
+  assert.equal(dry.dry, true); assert.equal(dry.ref.project, 'BS'); assert.equal(posted.length, 0);
+  const r = await t.addComment('PRD 233', 'restored');
+  assert.equal(r.ok, true); assert.equal(r.commentId, 1);
+  await assert.rejects(t.addComment('PRD 500', 'x'), (e) => e.code === 'NOT_ALLOWED' && /no project in this team's write allowlist/.test(e.message));
+});

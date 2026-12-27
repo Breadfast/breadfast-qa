@@ -47,3 +47,10 @@ test('the legacy Jira project comes from the profile, B10 when there is none or 
   assert.equal(jiraProject({ jira: { projectKey: 'TODO' } }), 'B10');
   assert.ok(isArgusKey('B10-1', { jira: { projectKey: 'OPS' } }), 'a team whose Jira project was not B10 treats B10 as foreign');
 });
+
+test('A8 (27 Dec 2026): test cases carry Argus keys; runs and results still leave them out', () => {
+  const profile = { jira: { projectKey: 'B10' }, tracker: { projects: ['BS'] } };
+  assert.deepEqual(splitIssues(['BS-31', 'B10-1'], profile, { scope: 'case' }), { issues: ['BS-31', 'B10-1'], omitted: [] });
+  assert.deepEqual(splitIssues(['BS-31', 'B10-1'], profile), { issues: ['B10-1'], omitted: ['BS-31'] });
+  assert.match(omittedNotice(['BS-31']), /not yet for runs and results/);
+});

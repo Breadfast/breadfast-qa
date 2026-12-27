@@ -100,7 +100,7 @@ const PROFILE = team.tryLoadTeam();
 /** `issues` for one case: as before for a Jira-era key or no key; absent (so a PATCH keeps the old link) for an Argus key. */
 const issuesField = (c) => {
   if (!c.issues) return { issues: [] };
-  const { issues, omitted } = splitIssues([c.issues], PROFILE);
+  const { issues, omitted } = splitIssues([c.issues], PROFILE, { scope: 'case' });
   return omitted.length ? {} : { issues };
 };
 
@@ -150,7 +150,7 @@ async function listFolder() {
   if (!headerOk) { console.error('REFUSING: CSV header is not the canonical 24 columns'); process.exit(1); }
   if (orphanRows.length) { console.error(`REFUSING: ${orphanRows.length} orphan step row(s)`); process.exit(1); }
   console.log(`approved CSV: ${cases.length} cases · ${cases.reduce((n, c) => n + c.steps.length, 0)} steps`);
-  const omittedKeys = splitIssues(cases.map((c) => c.issues).filter(Boolean), PROFILE).omitted;
+  const omittedKeys = splitIssues(cases.map((c) => c.issues).filter(Boolean), PROFILE, { scope: 'case' }).omitted;
   if (omittedKeys.length) console.log(omittedNotice(omittedKeys));
 
   // ── validate the plan against the CSV ─────────────────────────────────────
