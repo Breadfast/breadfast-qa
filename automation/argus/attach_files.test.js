@@ -16,8 +16,8 @@ const SCRIPT = path.join(__dirname, 'attach_files.js');
 const KEY = 'test-key-not-a-secret';
 
 test('parseIssueRef reads KEY-n and team.KEY-n, and refuses anything else', () => {
-  assert.deepStrictEqual(parseIssueRef('BS-414'), { team: null, projectRef: 'BS', seq: 414, label: 'BS-414' });
-  assert.deepStrictEqual(parseIssueRef('breadfast.BS-414'), { team: 'breadfast', projectRef: 'breadfast.BS', seq: 414, label: 'BS-414' });
+  assert.deepStrictEqual(parseIssueRef('BS-414'), { team: null, projectRef: 'BS', project: 'BS', seq: 414, label: 'BS-414' });
+  assert.deepStrictEqual(parseIssueRef('breadfast.BS-414'), { team: 'breadfast', projectRef: 'breadfast.BS', project: 'BS', seq: 414, label: 'BS-414' });
   for (const bad of ['', 'bs-414', 'BS414', 'BS-', '414', 'BS-4a']) assert.strictEqual(parseIssueRef(bad), null, bad);
 });
 

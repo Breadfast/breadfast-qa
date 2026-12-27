@@ -45,13 +45,8 @@ const MIME = {
 };
 const FLAGS = new Set(['--dry', '--replace', '--help', '-h']);
 
-/** "BS-414" or "breadfast.BS-414" -> { projectRef, seq, label }. Null when it is not an issue key. */
-function parseIssueRef(ref) {
-  const m = /^(?:([A-Za-z0-9_-]+)\.)?([A-Z][A-Z0-9]*)-(\d+)$/.exec(String(ref || '').trim());
-  if (!m) return null;
-  const [, team, key, n] = m;
-  return { team: team || null, projectRef: team ? `${team}.${key}` : key, seq: Number(n), label: `${key}-${n}` };
-}
+// parseIssueRef lives in keys.js (shared with the read adapter); re-exported below for existing callers.
+const { parseIssueRef } = require('./keys');
 
 function mimeFor(name) {
   return MIME[path.extname(name).toLowerCase()] || null;
