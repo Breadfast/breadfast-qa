@@ -138,3 +138,47 @@ test('the real registry knows card, marketing, payment; card-core loads all thre
   assert.deepEqual(team.teamSurfaces(card), ['web', 'mobile', 'backend']);
   assert.equal(team.teamContextDir(card, REPO_TEAMS), path.join(REPO_TEAMS, 'card-core'));
 });
+
+// ── Tracker (Argus, D4) and the write allowlist (D11) ───────────────────────────────────────────────
+
+const TRACKED = { id: 'cards', jira: { projectKey: 'B10' },
+  tracker: { platform: 'argus', projects: ['BS'], storyProjects: ['MA', 'CA'], bug: { components: { web: ['Dash'], mobile: ['App'] }, livePrdId: 219 } } };
+
+test('storyKeyPattern covers the legacy Jira project and the Argus projects, and no longer keys', () => {
+  const re = team.storyKeyPattern(TRACKED);
+  for (const k of ['B10-63515', 'BS-31', 'MA-9', 'path/CA-4/x']) assert.ok(re.test(k), k);
+  for (const k of ['PS-198', 'ABS-3', 'CMS-1']) assert.ok(!re.test(k), k);
+});
+
+test('TRACKER_KEY is the explicit project list, so free text is not read as a key', () => {
+  for (const k of ['see BS-31.', 'B10-1', 'MA-9,', 'RMS-12']) assert.ok(team.TRACKER_KEY.test(k), k);
+  for (const k of ['UTF-8', 'ISO-27001', 'XBS-31', 'B10_56729_Foo']) assert.ok(!team.TRACKER_KEY.test(k), k);
+});
+
+test('checkWritable: team projects, a tested story\'s project when writing on or under it, or an explicit override', () => {
+  assert.equal(team.checkWritable(TRACKED, 'BS').ok, true);
+  assert.equal(team.checkWritable(TRACKED, 'MA', { storyProject: 'MA' }).ok, true);
+  assert.equal(team.checkWritable(TRACKED, 'MA').ok, false, 'MA only for a write tied to an MA story');
+  const cms = team.checkWritable(TRACKED, 'CMS', { storyProject: 'CMS' });
+  assert.equal(cms.ok, false);
+  assert.match(cms.reason, /outside this team's write allowlist.*--allow-project CMS/);
+  assert.equal(team.checkWritable(TRACKED, 'CMS', { allowProject: 'CMS' }).ok, true);
+});
+
+test('tracker values: TODO projects stop with the field named; components by surface; live PRD only for live bugs', () => {
+  assert.throws(() => team.trackerProfile({ id: 'x', tracker: { projects: ['TODO'] } }), /"tracker\.projects" is not filled in/);
+  assert.throws(() => team.trackerProfile({ id: 'x', tracker: { projects: ['bs'] } }), /not an Argus project key/);
+  assert.deepEqual(team.trackerBugDefaults(TRACKED, { combo: 'web' }).components, ['Dash']);
+  assert.deepEqual(team.trackerBugDefaults(TRACKED, { combo: 'ios-ar' }).components, ['App']);
+  assert.deepEqual(team.trackerBugDefaults(TRACKED, { combo: 'web', components: ['Own'] }).components, ['Own']);
+  assert.equal(team.trackerBugDefaults(TRACKED, { combo: 'web' }).livePrdId, null);
+  assert.equal(team.trackerBugDefaults(TRACKED, { combo: 'web', kind: 'live' }).livePrdId, 219);
+  assert.equal(team.trackerProfile(TRACKED).defaultProject, 'BS');
+});
+
+test('the real card-core profile writes to BS and tests stories in MA, CA and PS', () => {
+  const card = team.loadTeam({ dir: REPO_TEAMS, id: 'card-core' });
+  const t = team.trackerProfile(card);
+  assert.deepEqual(t.projects, ['BS']);
+  assert.deepEqual(t.storyProjects, ['BS', 'MA', 'CA', 'PS']);
+});

@@ -11,7 +11,12 @@
     "browserstack.numericProject": "The numeric project id from a folder link: test-management.browserstack.com/projects/<numericProject>/folder/<id>.",
     "browserstack.suiteFolder": "Your team's root folder of approved test cases (numeric id). Story folders are created inside it.",
     "surfaces": "What your team tests: any of web, mobile, backend. Decides which platform knowledge loads and which scope questions Phase 0 asks.",
-    "domains": "The product knowledge your stories may load: ids from qa-workflow/registry/knowledge.json (`domains`). Use [] if your product has none there yet; team onboarding creates one. Another team's domain loads only for a story where an operator approves it (qa-cli.js cross-domain)."
+    "domains": "The product knowledge your stories may load: ids from qa-workflow/registry/knowledge.json (`domains`). Use [] if your product has none there yet; team onboarding creates one. Another team's domain loads only for a story where an operator approves it (qa-cli.js cross-domain).",
+    "tracker.projects": "Your squad's Argus project key(s), e.g. BS. The first is where standalone items such as live bugs go. New story folders, branches and test classes use these keys (D1).",
+    "tracker.storyProjects": "Other Argus projects whose stories your team tests (optional). With tracker.projects they form the write allowlist (D11): Claude writes only there unless you name another project explicitly.",
+    "tracker.bug.components": "Argus labels from the \"Components\" label group, for web and mobile bugs. They must match the label names in Argus exactly.",
+    "tracker.bug.livePrdId": "The numeric id of the PRD that collects your squad's live bugs this quarter (e.g. 219). Needed only for live bugs.",
+    "jira": "LEGACY: Jira is retired (27 Dec 2026). Kept so B10-era story folders and keys still resolve; nothing writes to Jira."
   },
   "id": "TODO",
   "name": "TODO",
@@ -19,10 +24,45 @@
     "projectKey": "B10",
     "bugIssueTypeId": "10084",
     "bug": {
-      "web": { "squad": ["TODO"], "components": ["TODO"] },
-      "mobile": { "squad": ["TODO"], "components": ["TODO"] },
-      "labels": ["ai-created", "qa-found"],
+      "web": {
+        "squad": [
+          "TODO"
+        ],
+        "components": [
+          "TODO"
+        ]
+      },
+      "mobile": {
+        "squad": [
+          "TODO"
+        ],
+        "components": [
+          "TODO"
+        ]
+      },
+      "labels": [
+        "ai-created",
+        "qa-found"
+      ],
       "environment": "Egypt"
+    }
+  },
+  "tracker": {
+    "platform": "argus",
+    "projects": [
+      "TODO"
+    ],
+    "storyProjects": [],
+    "bug": {
+      "components": {
+        "web": [
+          "TODO"
+        ],
+        "mobile": [
+          "TODO"
+        ]
+      },
+      "livePrdId": "TODO"
     }
   },
   "browserstack": {
@@ -30,6 +70,10 @@
     "numericProject": "TODO",
     "suiteFolder": "TODO"
   },
-  "surfaces": ["TODO"],
-  "domains": ["TODO"]
+  "surfaces": [
+    "TODO"
+  ],
+  "domains": [
+    "TODO"
+  ]
 }

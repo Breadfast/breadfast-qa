@@ -6,10 +6,49 @@
     "projectKey": "B10",
     "bugIssueTypeId": "10084",
     "bug": {
-      "web": { "squad": ["Card Core"], "components": ["Bcard Dashboard"] },
-      "mobile": { "squad": ["Card Ops Squad"], "components": ["Bcard Cst app"] },
-      "labels": ["ai-created", "qa-found"],
+      "web": {
+        "squad": [
+          "Card Core"
+        ],
+        "components": [
+          "Bcard Dashboard"
+        ]
+      },
+      "mobile": {
+        "squad": [
+          "Card Ops Squad"
+        ],
+        "components": [
+          "Bcard Cst app"
+        ]
+      },
+      "labels": [
+        "ai-created",
+        "qa-found"
+      ],
       "environment": "Egypt"
+    }
+  },
+  "tracker": {
+    "platform": "argus",
+    "projects": [
+      "BS"
+    ],
+    "storyProjects": [
+      "MA",
+      "CA",
+      "PS"
+    ],
+    "bug": {
+      "components": {
+        "web": [
+          "Bcard Dashboard"
+        ],
+        "mobile": [
+          "BCard"
+        ]
+      },
+      "livePrdId": 219
     }
   },
   "browserstack": {
@@ -17,6 +56,14 @@
     "numericProject": "2407303",
     "suiteFolder": 48895703
   },
-  "surfaces": ["web", "mobile", "backend"],
-  "domains": ["card", "payment", "marketing"]
+  "surfaces": [
+    "web",
+    "mobile",
+    "backend"
+  ],
+  "domains": [
+    "card",
+    "payment",
+    "marketing"
+  ]
 }
