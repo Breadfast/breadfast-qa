@@ -95,6 +95,20 @@ const ALLOWED = {
   combo: ['web', 'be', 'ios-en', 'ios-ar', 'android-en', 'android-ar'],
 };
 
+// A LIVE bug (found in production, not against a story) is a different issue type: "Live Bug" 10004,
+// a standalone issue with NO parent, titled "[Live][<area>][<platform>] …", phase Regression Testing.
+// Verified against the Live Bugs filed in B10 on 2026-12-02 (B10-63834, B10-63841) and
+// /rest/api/2/issue/createmeta/B10/issuetypes/10004 (required: summary, Testing Phase, Squad, Platform,
+// Components). Squad and components name the squad that OWNS the screen, which is usually not the
+// filer's own team, so a live spec must state them. Use: "kind": "live", "area": ["Home"].
+const LIVE_ISSUE_TYPE_ID = '10004';
+const isLive = (spec) => spec.kind === 'live';
+function summaryOf(spec) {
+  if (!isLive(spec)) return `[System Testing][${spec.combo}] ${spec.title}`;
+  const tags = ['Live', ...[spec.area || []].flat(), spec.platformTag || spec.platform];
+  return tags.filter(Boolean).map((x) => `[${x}]`).join('') + ' ' + spec.title;
+}
+
 const SEVERITY_TO_PRIORITY = {
   Blocker: 'Highest', Critical: 'High', Major: 'High', Minor: 'Medium', Enhancement: 'Low',
 };
@@ -169,11 +183,15 @@ const AI_TELLS = [
 function validate(spec) {
   const errors = [];
   const warn = [];
-  const need = ['parent', 'combo', 'title', 'actual', 'expected', 'severity', 'platform'];
+  const need = isLive(spec)
+    ? ['combo', 'title', 'actual', 'expected', 'severity', 'platform', 'area', 'squad', 'components']
+    : ['parent', 'combo', 'title', 'actual', 'expected', 'severity', 'platform'];
   for (const k of need) {
     const v = spec[k];
     if (v == null || v === '' || (Array.isArray(v) && !v.length)) errors.push(`missing required: ${k}`);
   }
+  if (isLive(spec) && spec.parent) errors.push('a live bug is a standalone issue — drop `parent`');
+  if (isLive(spec) && spec.title && /^\[Live\]/i.test(spec.title)) errors.push('title must NOT include the [Live][…] prefix — it is built from `area` + `platform`');
   // Team values: project, issue type, squad, components. A missing team or a TODO value is an error
   // here, BEFORE any write, never a silent fallback to another team's values.
   try {
@@ -266,17 +284,19 @@ function bugTeamValues(spec) {
 function buildPayload(spec) {
   const severity = canon('severity', spec.severity);
   const t = bugTeamValues(spec);
+  const live = isLive(spec);
   const fields = {
     project: { key: t.projectKey },
-    parent: { key: spec.parent },
-    issuetype: { id: t.issueTypeId }, // the team's bug issue type (a sub-task of the story in B10)
-    summary: `[System Testing][${spec.combo}] ${spec.title}`,
+    ...(live ? {} : { parent: { key: spec.parent } }),
+    // the team's bug issue type (a sub-task of the story in B10), or the standalone Live Bug type
+    issuetype: { id: live ? LIVE_ISSUE_TYPE_ID : t.issueTypeId },
+    summary: summaryOf(spec),
     // description is deliberately ABSENT — operator decision 2026-07-28.
     [F.steps]: buildSteps(spec),
     [F.actual]: spec.actual,
     [F.expected]: spec.expected,
     [F.severity]: { value: severity },
-    [F.testingPhase]: { value: spec.testingPhase || 'System Testing' },
+    [F.testingPhase]: { value: spec.testingPhase || (live ? 'Regression Testing' : 'System Testing') },
     [F.bugType]: { value: canon('bugType', spec.bugType) || 'Functional' },
     [F.environment]: { value: canon('environment', t.environment) },
     [F.platform]: { value: canon('platform', spec.platform) },
@@ -324,7 +344,7 @@ async function verify(key) {
   const f = r.json.fields;
   const opt = (x) => (x && x.value) || (Array.isArray(x) ? x.map((y) => y.value || y.name).join('/') : null);
   const rows = [
-    ['Title', f.summary, /^\[System Testing\]\[(web|be|ios-en|ios-ar|android-en|android-ar)\] .{20,}/.test(f.summary || '')],
+    ['Title', f.summary, /^(\[System Testing\]\[(web|be|ios-en|ios-ar|android-en|android-ar)\]|\[Live\](\[[^\]]+\])+) .{20,}/.test(f.summary || '')],
     ['Steps', f[F.steps] ? `${String(f[F.steps]).length} chars` : null, !!f[F.steps]],
     ['Actual Result', f[F.actual] ? `${String(f[F.actual]).length} chars` : null, !!f[F.actual]],
     ['Expected Result', f[F.expected] ? `${String(f[F.expected]).length} chars` : null, !!f[F.expected]],
@@ -381,7 +401,7 @@ const arg = (n) => { const i = process.argv.indexOf(n); return i !== -1 ? proces
     warn.forEach((w) => console.log('   ! ' + w));
     errors.forEach((e) => console.log('   ✗ ' + e));
     if (errors.length) bad = true;
-    else console.log('   ✓ spec valid · summary → ' + `[System Testing][${spec.combo}] ${spec.title}`.slice(0, 110));
+    else console.log('   ✓ spec valid · summary → ' + summaryOf(spec).slice(0, 110));
   });
   if (bad) { console.log('\nFix the errors above. Nothing was written.'); process.exitCode = 1; return; }
 
