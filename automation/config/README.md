@@ -20,7 +20,8 @@ cp automation/config/credentials.local.example.js automation/config/credentials.
 ```
 Or set environment variables instead (preferred on CI / shared machines):
 `JIRA_EMAIL`, `JIRA_API_TOKEN`, `BROWSERSTACK_EMAIL`, `BROWSERSTACK_PASSWORD`
-(optional: `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `BS_TM_USERNAME`, `BS_TM_API_TOKEN`).
+(optional: `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `BS_TM_USERNAME`, `BS_TM_API_TOKEN`,
+`ARGUS_API_KEY` for attaching evidence to Argus issues, see [automation/argus/](../argus/README.md)).
 Env vars win over `credentials.local.js`.
 
 ## Usage

@@ -42,6 +42,18 @@ module.exports = {
     authHeader() { return 'Basic ' + Buffer.from(`${this.email()}:${this.apiToken()}`).toString('base64'); },
   },
 
+  // Argus, the tracker that took over from Jira for new bugs (2026-12-23). Its REST API lives on
+  // argus-api.breadfast.app; the web app on argus.breadfast.app sits behind Google IAP and is not
+  // usable from a script. Auth = a PERSONAL API key in the `x-api-key` header, with its owner's
+  // permissions. API reference: <apiBase>/docs (OpenAPI JSON at <apiBase>/docs/json).
+  argus: {
+    apiBase: pick('ARGUS_API_BASE', 'argusApiBase') || 'https://argus-api.breadfast.app',
+    webBase: pick('ARGUS_WEB_BASE', 'argusWebBase') || 'https://argus.breadfast.app',
+    apiKey() { return required(pick('ARGUS_API_KEY', 'argusApiKey'), 'Argus API key',
+      'Create a personal key at https://argus.breadfast.app/account/api-keys (it is shown once), then set env ARGUS_API_KEY or argusApiKey in credentials.local.js'); },
+    headers() { return { 'x-api-key': this.apiKey() }; },
+  },
+
   browserstack: {
     // Test Management REST token (NOT the App Automate access key — that 401s on the TM API).
     tmUsername() { return pick('BS_TM_USERNAME', 'bsTmUsername') || pick('BROWSERSTACK_USERNAME', 'browserstackUsername'); },

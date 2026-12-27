@@ -18,6 +18,11 @@ module.exports = {
   jiraEmail:    'you@breadfast.com',
   jiraApiToken: 'ATATT...your-jira-api-token',   // id.atlassian.com > Security > API tokens
 
+  // Argus — personal API key for the REST API (attaching bug evidence from disk:
+  // automation/argus/attach_files.js). argus.breadfast.app > Account settings > API keys
+  // (/account/api-keys). Shown once; it carries your own permissions. Env ARGUS_API_KEY wins.
+  // argusApiKey: 'your-argus-api-key',
+
   // BrowserStack — UI login used to drive the Test Management CSV import via Playwright.
   browserstackEmail:    'you@breadfast.com',
   browserstackPassword: 'your-browserstack-password',
