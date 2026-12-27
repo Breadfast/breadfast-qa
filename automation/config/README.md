@@ -15,25 +15,24 @@ Shared config used across **all** stories.
 ```bash
 cp automation/config/credentials.local.example.js automation/config/credentials.local.js
 # then edit credentials.local.js with YOUR OWN:
-#  - jiraEmail + jiraApiToken   (id.atlassian.com > Security > API tokens)
+#  - argusApiKey               (argus.breadfast.app > Account settings > API keys; shown once)
 #  - browserstackEmail + browserstackPassword
 ```
 Or set environment variables instead (preferred on CI / shared machines):
-`JIRA_EMAIL`, `JIRA_API_TOKEN`, `BROWSERSTACK_EMAIL`, `BROWSERSTACK_PASSWORD`
-(optional: `JIRA_BASE_URL`, `JIRA_CLOUD_ID`, `BS_TM_USERNAME`, `BS_TM_API_TOKEN`,
-`ARGUS_API_KEY` for attaching evidence to Argus issues, see [automation/argus/](../argus/README.md)).
+`ARGUS_API_KEY`, `BROWSERSTACK_EMAIL`, `BROWSERSTACK_PASSWORD`
+(optional: `BS_TM_USERNAME`, `BS_TM_API_TOKEN`). Argus usage: [automation/argus/](../argus/README.md).
 Env vars win over `credentials.local.js`.
 
 ## Usage
 ```js
 const creds = require('./automation/config/credentials'); // adjust relative path
 
-// Jira REST (e.g. attach evidence — the Atlassian MCP has no attachment tool):
-await fetch(`${creds.jira.baseUrl}/rest/api/3/issue/${key}/attachments`, {
-  method: 'POST',
-  headers: { Authorization: creds.jira.authHeader(), 'X-Atlassian-Token': 'no-check' },
-  body: form,
-});
+// Argus REST (the tracker since 27 Dec 2026): personal key in the x-api-key header.
+const me = await (await fetch(`${creds.argus.apiBase}/me`, { headers: creds.argus.headers() })).json();
+// me.authenticated is the only proof the key works: /me answers 200 even for a bad key.
+
+// Jira is retired: creds.jira.email() / apiToken() / authHeader() throw (code JIRA_RETIRED).
+// Jira history is in JIRA-ARCHIVE-20261227/ and in each imported Argus item's Jira block.
 
 // BrowserStack UI login (Playwright-driven Test Management CSV import):
 await page.fill('#email', creds.browserstack.email());

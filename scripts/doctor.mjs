@@ -56,7 +56,7 @@ const need = (when, name, detail, hint, fix) => add('ask', name, detail, hint, {
 const WHEN = {
   start: 'at the start of a run',
   import: 'before test cases are imported to BrowserStack',
-  'bug-filing': 'before a bug is filed in Jira',
+  'bug-filing': 'before a bug is filed in Argus',
   mobile: 'before a mobile session or mobile run',
   automation: 'before automation is generated or run',
 };
@@ -193,11 +193,10 @@ if (!MODE_SESSION) {
 // first-run state, and it used to pass this check because only the file's existence was tested.
 const CREDENTIALS_REL = 'automation/config/credentials.local.js';
 const CREDENTIALS = [
-  { name: 'Jira email', env: 'JIRA_EMAIL', key: 'jiraEmail', when: 'bug-filing', secret: false,
-    needFor: 'filing bugs (Jira REST)', where: 'your @breadfast.com address' },
-  { name: 'Jira API token', env: 'JIRA_API_TOKEN', key: 'jiraApiToken', when: 'bug-filing', secret: true,
-    needFor: 'filing bugs and attaching evidence (Jira REST)',
-    where: 'https://id.atlassian.com/manage-profile/security/api-tokens → Create API token' },
+  // Jira is retired (27 Dec 2026, D4): no Jira credential is asked for. Argus is the tracker.
+  { name: 'Argus API key', env: 'ARGUS_API_KEY', key: 'argusApiKey', when: 'bug-filing', secret: true,
+    needFor: 'reading stories and filing bugs with evidence in Argus (REST)',
+    where: 'argus.breadfast.app → Account settings → API keys (/account/api-keys); shown once' },
   { name: 'BrowserStack Test Management username', env: 'BS_TM_USERNAME', key: 'bsTmUsername', when: 'import', secret: false,
     alt: { env: 'BROWSERSTACK_USERNAME', key: 'browserstackUsername' },
     needFor: 'importing/syncing test cases and runs (STEP 7, every story)', where: 'your BrowserStack login email' },
@@ -312,7 +311,7 @@ let teamScope = null;
             `Fix teams/${id}.json (domains: ids from qa-workflow/registry/knowledge.json, or []; surfaces: web, mobile, backend) and commit it.`,
             { type: 'team-values', team: id, file: `teams/${id}.json`, fields: ['domains', 'surfaces'], explained: 'teams/_template.json' });
         } else {
-          ok('QA team', `${id} (${profile.name}) — Jira ${profile.jira?.projectKey}, BrowserStack ${profile.browserstack?.project}`
+          ok('QA team', `${id} (${profile.name}) — tracker Argus (legacy Jira prefix ${profile.jira?.projectKey}), BrowserStack ${profile.browserstack?.project}`
             + ` · domains ${teamScope.domains.join(', ') || '(none)'} · surfaces ${teamScope.surfaces.join(', ')}`);
         }
       }

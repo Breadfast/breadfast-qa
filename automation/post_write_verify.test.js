@@ -2,7 +2,7 @@
 /**
  * A write tool's exit code must carry the verdict of its own read-back.
  *
- * upload_browserstack.js and file_jira_bug.js both read back what they wrote ("a 200 is not proof",
+ * upload_browserstack.js and the bug filer both read back what they wrote ("a 200 is not proof",
  * "HTTP 201 is not proof") and printed ✗ / PROBLEM(S) — but exited 0 anyway, so anything that trusted
  * the exit code (a workflow step, a script, `record browserstack-import`) saw success.
  *
@@ -17,7 +17,6 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const UPLOADER = path.join(__dirname, 'browserstack', 'upload_browserstack.js');
-const FILER = path.join(__dirname, 'file_jira_bug.js');
 
 /** A preload that replaces fetch with scripted routes: [{ method, match (regex source), status, body }]. */
 function stubFile(dir) {
@@ -85,69 +84,10 @@ test('uploader: a folder that cannot be read back exits 1', () => {
   assert.match(r.stdout, /LIST: could not read the folder back/);
 });
 
-// ── file_jira_bug.js ──────────────────────────────────────────────────────────────────────────────
-
-const PROFILE = {
-  id: 'orders', name: 'Orders',
-  jira: { projectKey: 'ORD', bugIssueTypeId: '10001',
-    bug: { web: { squad: ['Orders Web'], components: ['Dashboard'] }, mobile: { squad: ['TODO'], components: ['TODO'] } } },
-  browserstack: { project: 'PR-9', numericProject: '111', suiteFolder: 222 },
-  surfaces: ['web'], domains: ['orders'],
-};
-
-function bugSpec() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pwv-bug-'));
-  const teams = path.join(dir, 'teams');
-  fs.mkdirSync(teams);
-  fs.writeFileSync(path.join(teams, 'orders.json'), JSON.stringify(PROFILE));
-  const actual = path.join(dir, 'actual-thing.png');
-  const video = path.join(dir, 'F-01-thing.mp4');
-  fs.writeFileSync(actual, 'x');
-  fs.writeFileSync(video, 'x');
-  const specPath = path.join(dir, 'bug.json');
-  fs.writeFileSync(specPath, JSON.stringify([{
-    parent: 'ORD-42', combo: 'web',
-    title: 'The export button stays disabled after choosing a status',
-    stepList: ['open "Reports"', 'choose a status', 'check the "Export" button'],
-    actual: 'The button stays disabled.', expected: 'The button should be enabled.',
-    severity: 'Major', platform: 'FE', attachments: [actual, video],
-  }]));
-  return { teams, specPath };
-}
-
-const JIRA_ENV = (teams) => ({ QA_TEAMS_DIR: teams, QA_TEAM: 'orders', JIRA_EMAIL: 'qa@example.com', JIRA_API_TOKEN: 'not-a-real-token' });
-const created = { method: 'POST', match: '/rest/api/2/issue$', status: 201, body: { key: 'ORD-43' } };
-const attachOk = { method: 'POST', match: '/ORD-43/attachments$', status: 200, body: [{ filename: 'f', mimeType: 'image/png' }] };
-const attachFail = { method: 'POST', match: '/ORD-43/attachments$', status: 500, body: { errorMessages: ['boom'] } };
-const opt = (value) => ({ value });
-const conformingIssue = { method: 'GET', match: '/rest/api/2/issue/ORD-43\\?', status: 200, body: { fields: {
-  summary: '[System Testing][web] The export button stays disabled after choosing a status',
-  description: null,
-  customfield_10042: '1-open "Reports"', customfield_10043: 'disabled', customfield_10044: 'should be enabled',
-  customfield_10076: opt('Major'), customfield_10078: opt('System Testing'), customfield_10079: opt('Functional'),
-  customfield_10348: opt('Testing'), customfield_10467: opt('FE'), customfield_10183: [opt('Orders Web')],
-  priority: { name: 'High' }, components: [{ name: 'Dashboard' }], labels: ['ai-created'],
-  attachment: [{ filename: 'actual-thing.png', mimeType: 'image/png', size: 10 }, { filename: 'F-01-thing.mp4', mimeType: 'video/mp4', size: 10 }],
-} } };
-const nonConformingIssue = { ...conformingIssue, body: { fields: { ...conformingIssue.body.fields, attachment: [] } } };
-
-test('filer: a created bug that verifies, with every attachment uploaded, exits 0', () => {
-  const { teams, specPath } = bugSpec();
-  const r = runWithStub(FILER, ['--spec', specPath], [created, attachOk, conformingIssue], JIRA_ENV(teams));
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /ORD-43 conforms/);
-});
-
-test('filer: a created bug that does NOT conform on read-back exits 1', () => {
-  const { teams, specPath } = bugSpec();
-  const r = runWithStub(FILER, ['--spec', specPath], [created, attachOk, nonConformingIssue], JIRA_ENV(teams));
-  assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /DOES NOT conform/);
-});
-
-test('filer: an attachment that failed to upload exits 1 even when the issue reads back as conforming', () => {
-  const { teams, specPath } = bugSpec();
-  const r = runWithStub(FILER, ['--spec', specPath], [created, attachFail, conformingIssue], JIRA_ENV(teams));
-  assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /2 attachment\(s\) failed to upload/);
-});
+// ── bug filer ────────────────────────────────────────────────────────────────────────────────────
+// file_jira_bug.js was retired on 27 Dec 2026 (D4): it now refuses every call before any request
+// (automation/file_jira_bug.team.test.js). Its read-back tests were here; the guarantee they protect
+// moves to the Argus bug filer (D4 phase 4) and is kept visible until that filer exists:
+test.todo('argus filer: a created bug that verifies on a fresh read, with every attachment uploaded, exits 0');
+test.todo('argus filer: a created bug that does NOT conform on the fresh read exits 1');
+test.todo('argus filer: an attachment that failed to upload exits 1 even when the issue reads back as conforming');
