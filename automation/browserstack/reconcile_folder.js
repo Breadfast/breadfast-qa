@@ -36,6 +36,10 @@
  *     `steps` array returns 200 and saves nothing);
  *   - POST/PATCH take `name`/`test_case_steps` but GET returns `title`/`steps`, so the read-back
  *     verifier compares against the READ-side keys or it falsely reports the write as missing.
+ *
+ * `issues` (D4): the CSV's Issues value is sent exactly as before when it is a Jira-era key (B10-<n>). An Argus key
+ * (BS-31) is left OUT of the payload, with one line saying so, until open item A8 confirms BrowserStack accepts it.
+ * Leaving the field out (rather than sending []) means a PATCH keeps whatever link the case already has.
  */
 'use strict';
 const fs = require('fs');
@@ -45,6 +49,7 @@ const REPO = path.join(__dirname, '..', '..');
 const creds = require(path.join(REPO, 'automation/config/credentials.js'));
 const P = require(path.join(REPO, 'qa-workflow/lib/testcases/parse.js'));
 const team = require(path.join(REPO, 'automation/config/team.js'));
+const { splitIssues, omittedNotice } = require(path.join(REPO, 'automation/browserstack/tm_issues.js'));
 
 const args = process.argv.slice(2);
 const flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
@@ -91,6 +96,14 @@ const strip = (s) => String(s == null ? '' : s).replace(/<[^>]*>/g, '').replace(
 const CASE_TYPE = { Functional: 'Functional', Regression: 'Regression', Acceptance: 'Acceptance', Smoke: 'Smoke' };
 const AUTOMATION = { 'Not Automated': 'not_automated', Automated: 'automated', 'Automation Not Required': 'automation_not_required' };
 
+const PROFILE = team.tryLoadTeam();
+/** `issues` for one case: as before for a Jira-era key or no key; absent (so a PATCH keeps the old link) for an Argus key. */
+const issuesField = (c) => {
+  if (!c.issues) return { issues: [] };
+  const { issues, omitted } = splitIssues([c.issues], PROFILE);
+  return omitted.length ? {} : { issues };
+};
+
 const payloadFor = (c) => ({
   test_case: {
     name: c.title,
@@ -102,7 +115,7 @@ const payloadFor = (c) => ({
     template: 'test_case_steps',
     automation_status: AUTOMATION[c.automationStatus] || 'not_automated',
     tags: c.tags,
-    issues: c.issues ? [c.issues] : [],
+    ...issuesField(c),
     test_case_steps: c.steps.map((s) => ({ step: s.step, result: s.expected })),
   },
 });
@@ -137,6 +150,8 @@ async function listFolder() {
   if (!headerOk) { console.error('REFUSING: CSV header is not the canonical 24 columns'); process.exit(1); }
   if (orphanRows.length) { console.error(`REFUSING: ${orphanRows.length} orphan step row(s)`); process.exit(1); }
   console.log(`approved CSV: ${cases.length} cases · ${cases.reduce((n, c) => n + c.steps.length, 0)} steps`);
+  const omittedKeys = splitIssues(cases.map((c) => c.issues).filter(Boolean), PROFILE).omitted;
+  if (omittedKeys.length) console.log(omittedNotice(omittedKeys));
 
   // ── validate the plan against the CSV ─────────────────────────────────────
   const byN = new Map();

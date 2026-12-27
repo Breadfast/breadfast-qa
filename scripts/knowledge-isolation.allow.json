@@ -1,6 +1,8 @@
 {
   "_doc": "Lines in always-loaded files that legitimately match a domain marker. Matched by file + a hash of the trimmed line (scripts/knowledge-isolation.mjs lineHash), so an entry stops applying when the line changes. Every entry needs a reason.",
   "allow": [
-    { "file": "teams/README.md", "hash": "de10901f1b3a7dac", "reason": "The team index must name each team, including the Card team (Card Core / BCard)." }
+    { "file": "teams/README.md", "hash": "de10901f1b3a7dac", "reason": "The team index must name each team, including the Card team (Card Core / BCard)." },
+    { "file": "docs/ai/business/user-roles.md", "hash": "be17a5c9346ee6c9", "reason": "Cites the Jira-era ticket B10-5303 as the evidence for org-wide Control Room roles; caught only since the issue-key term matches every tracker key (D4, 27 Dec 2026), and it is not Card knowledge." },
+    { "file": "docs/ai/modules/control-room.md", "hash": "826e4eba36958e92", "reason": "Same B10-5303 citation as user-roles.md: org-wide Control Room permissions, not Card knowledge." }
   ]
 }

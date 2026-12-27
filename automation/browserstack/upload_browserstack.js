@@ -31,7 +31,9 @@
  *   - Auth is HTTP Basic `tmUsername:tmApiToken` — NOT the App Automate access key.
  *   - The case field is `name`, not `title`.
  *   - Steps go in `test_case_steps`; a `steps` payload returns 200 and saves NONE.
- *   - `issues` is an array of plain strings; the API echoes objects back.
+ *   - `issues` is an array of plain strings; the API echoes objects back. Since Jira's retirement only a
+ *     Jira-era story key (B10-<n>) is sent there; an Argus key (BS-31) is left out, with one line saying so,
+ *     until open item A8 confirms BrowserStack accepts it (tm_issues.js).
  *   - Create is POST /projects/{PR-x}/folders/{id}/test-cases  (folders PLURAL).
  *   - A 200 is not proof: every case is read back and its steps/tags/priority verified.
  *   - **Responses are wrapped**: the created case is at `json.data.test_case`, not `json.test_case`.
@@ -53,6 +55,7 @@ const path = require('path');
 const crypto = require('crypto');
 const creds = require('../config/credentials.js');
 const team = require('../config/team.js');
+const { splitIssues, omittedNotice } = require('./tm_issues.js');
 
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i !== -1 ? process.argv[i + 1] : d; };
 
@@ -83,6 +86,10 @@ if (missing.length) {
 
 const casesModule = require(path.resolve(CASES_PATH));
 const { ISSUES } = casesModule;
+// The story key the generator exports: a Jira-era key goes into every case's `issues` exactly as before; an Argus
+// key is left out of the payload until A8 (BrowserStack accepting a non-Jira key there) is checked.
+const ISSUES_SPLIT = splitIssues([ISSUES], team.tryLoadTeam());
+const issuesField = () => (ISSUES_SPLIT.omitted.length ? {} : { issues: ISSUES_SPLIT.issues });
 // Name the contract violation instead of dying on `undefined.length` further down. Story generators
 // written before this tool was promoted export lowercase `cases`; accept that spelling with a warning.
 const CASES = Array.isArray(casesModule.CASES) ? casesModule.CASES
@@ -200,7 +207,7 @@ function payload(c) {
       template: 'test_case_steps',
       automation_status: AUTOMATION[c.auto] || 'not_automated',
       tags: tagsOf(c),
-      issues: [ISSUES],
+      ...issuesField(),
       test_case_steps: c.steps.map(([step, result]) => ({ step: html(step), result: html(result) })),
     },
   };
@@ -230,6 +237,7 @@ async function listFolderCases() {
 
 (async () => {
   console.log(`Destination: project ${PROJECT_ID} / folder ${FOLDER_ID}`);
+  if (ISSUES_SPLIT.omitted.length) console.log(omittedNotice(ISSUES_SPLIT.omitted));
 
   const folder = await call('GET', `/projects/${PROJECT_ID}/folders/${FOLDER_ID}`);
   if (folder.status !== 200) throw new Error(`destination folder unreachable: ${folder.status} ${JSON.stringify(folder.json).slice(0, 200)}`);

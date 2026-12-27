@@ -128,6 +128,32 @@ test('a team whose profile still has TODO values is asked for before the import,
   assert.ok(team.fix.fields.includes('browserstack.project'));
 });
 
+test('a team whose tracker.projects is TODO is asked for before bug filing, apart from the import values', () => {
+  const root = fakeRepo(`module.exports = { team: 'payment' };`);
+  const { status, json } = doctor(root);
+  assert.equal(status, 0, 'a tracker gap never blocks');
+  const tracker = byName(json.ask, 'Argus tracker values');
+  assert.ok(tracker, JSON.stringify(json.ask.map((a) => a.name)));
+  assert.deepEqual([tracker.fix.type, tracker.fix.when, tracker.fix.file], ['team-values', 'bug-filing', 'teams/payment.json']);
+  assert.ok(tracker.fix.fields.includes('tracker.projects'));
+  const team = byName(json.ask, 'QA team');
+  assert.ok(!team.fix.fields.some((f) => f.startsWith('tracker')), 'tracker values are not needed before the import');
+});
+
+test('a profile with no tracker block at all is asked for its Argus projects, and the rest of the team still passes', () => {
+  const root = fakeRepo(FILLED_CREDS('orders'));
+  writeFileSync(path.join(root, 'teams', 'orders.json'), ORDERS());
+  const { status, json } = doctor(root);
+  assert.equal(status, 0);
+  const tracker = byName(json.ask, 'Argus tracker values');
+  assert.ok(tracker, 'a missing tracker block must be asked for');
+  assert.deepEqual([tracker.fix.type, tracker.fix.when, tracker.fix.fields], ['team-values', 'bug-filing', ['tracker.projects']]);
+  assert.match(tracker.detail, /tracker\.projects is missing/);
+  assert.ok(json.ok.includes('QA team'), 'the team itself is fine; only Argus writes wait');
+  const card = doctor(fakeRepo(FILLED_CREDS('card-core'))).json;
+  assert.ok(!byName(card.ask, 'Argus tracker values'), 'card-core has its Argus projects');
+});
+
 test('session-start brief: always exits 0, tells Claude what to ask for, never prints values', () => {
   const missing = doctor(fakeRepo(null), '--session-start');
   assert.equal(missing.status, 0);

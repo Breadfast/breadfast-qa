@@ -54,10 +54,23 @@ if (!storyDir && !csvPath) {
   process.exit(2);
 }
 
+/**
+ * The story title from the tracker snapshot (story-snapshot/1, D4), written beside the rest of the story
+ * analysis by `npm run tracker -- snapshot <KEY> --out <storyDir>/requirements-analysis/story-snapshot.json`.
+ * '' when the story has no snapshot (every Jira-era story), so the requirements.md heading is used as before.
+ */
+function snapshotTitle(dir) {
+  try {
+    const s = JSON.parse(fs.readFileSync(path.join(dir, 'requirements-analysis', 'story-snapshot.json'), 'utf8'));
+    return s && /^story-snapshot\//.test(String(s.schema)) && typeof s.title === 'string' ? s.title.trim() : '';
+  } catch (_) { return ''; }
+}
+
 if (storyDir) {
   csvPath = csvPath || path.join(storyDir, 'testcases', 'testcases.csv');
   ticket = ticket || path.basename(storyDir.replace(/[\\/]+$/, ''));
-  // story title: the H1 of requirements.md, minus the "Requirements Analysis — KEY ·" prefix
+  if (!title) title = snapshotTitle(storyDir);
+  // no snapshot: the H1 of requirements.md, minus the "Requirements Analysis — KEY ·" prefix
   if (!title) {
     const req = path.join(storyDir, 'requirements-analysis', 'requirements.md');
     if (fs.existsSync(req)) {

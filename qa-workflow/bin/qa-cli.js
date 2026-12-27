@@ -11,8 +11,9 @@
  *   node qa-workflow/bin/qa-cli.js knowledge [<storyDir>] [--team <id>] [--surfaces a,b] [--json]
  *          # The knowledge plan: which files this session may read — core + surface packs + the team's
  *          #   domains (+ approved cross-domains) + the team context. Skills read THIS, never a hardcoded list.
- *   node qa-workflow/bin/qa-cli.js team-init <id> [--name ..] [--surfaces ..] [--web-squad ..] [--bs-project ..] …
- *          # ANY squad: writes teams/<id>.json with the org-wide values (B10, bug type 10084) filled in.
+ *   node qa-workflow/bin/qa-cli.js team-init <id> [--name ..] [--surfaces ..] [--tracker-projects BS] [--web-squad ..] [--bs-project ..] …
+ *          # ANY squad: writes teams/<id>.json with the org-wide values (B10, bug type 10084) filled in and the
+ *          #   Argus tracker block (tracker.projects etc., TODO unless given).
  *   node qa-workflow/bin/qa-cli.js domain-init <id> --owner <team> [--description ..] [--markers ..] [--terms ..]
  *          # A new product domain: folder + SKILL.md + rules file + knowledge.json entry + the owner's `domains`.
  *   node qa-workflow/bin/qa-cli.js knowledge-lint [teams/<id> | qa-workflow/domains/<id>] [--team <id>] [--json]
@@ -733,15 +734,17 @@ async function main() {
     }
     case 'team-init': {
       // Any squad bootstraps the same way: a profile with the org-wide values filled in (B10, bug type
-      // 10084) and the squad's own values from flags or TODO (the doctor then asks for each TODO).
+      // 10084), the Argus tracker block, and the squad's own values from flags or TODO (the doctor then asks for each TODO).
       const [id] = positional;
-      if (!id) die('team-init <id> [--name "<Squad>"] [--surfaces web,mobile,backend] [--domains a,b] [--web-squad ..] [--web-components ..] [--mobile-squad ..] [--mobile-components ..] [--bs-project PR-n] [--bs-numeric-project n] [--bs-folder n]');
+      if (!id) die('team-init <id> [--name "<Squad>"] [--surfaces web,mobile,backend] [--domains a,b] [--tracker-projects BS] [--story-projects MA,CA] [--web-tracker-components ..] [--mobile-tracker-components ..] [--live-prd n] [--web-squad ..] [--web-components ..] [--mobile-squad ..] [--mobile-components ..] [--bs-project PR-n] [--bs-numeric-project n] [--bs-folder n]');
       const { initTeam } = require('../lib/knowledge/scaffold');
       let r;
       try {
         r = initTeam(id, { name: flags.name, surfaces: flags.surfaces, domains: flags.domains, webSquad: flags['web-squad'], webComponents: flags['web-components'],
           mobileSquad: flags['mobile-squad'], mobileComponents: flags['mobile-components'], bsProject: flags['bs-project'],
-          bsNumericProject: flags['bs-numeric-project'], bsFolder: flags['bs-folder'] });
+          bsNumericProject: flags['bs-numeric-project'], bsFolder: flags['bs-folder'],
+          trackerProjects: flags['tracker-projects'], storyProjects: flags['story-projects'], webTrackerComponents: flags['web-tracker-components'],
+          mobileTrackerComponents: flags['mobile-tracker-components'], livePrdId: flags['live-prd'] });
       } catch (e) { die(e.message); }
       process.stdout.write(JSON.stringify({ created: path.relative(REPO_ROOT, r.file), todo: r.todo }, null, 2) + '\n');
       process.stderr.write(`next: set  team: '${id}'  in credentials.local.js (or QA_TEAM=${id}), fill any TODO, then run team onboarding\n`

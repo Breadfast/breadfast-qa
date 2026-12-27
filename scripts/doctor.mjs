@@ -56,7 +56,7 @@ const need = (when, name, detail, hint, fix) => add('ask', name, detail, hint, {
 const WHEN = {
   start: 'at the start of a run',
   import: 'before test cases are imported to BrowserStack',
-  'bug-filing': 'before a bug is filed in Argus',
+  'bug-filing': 'before a bug is filed (or anything else is written) in Argus',
   mobile: 'before a mobile session or mobile run',
   automation: 'before automation is generated or run',
 };
@@ -296,7 +296,22 @@ let teamScope = null;
           newTeam: 'node qa-workflow/bin/qa-cli.js team-init <id> --name "<Squad>" --surfaces <web,mobile,backend> (org values pre-filled; then fill any TODO)' });
     } else {
       const profile = team.loadTeam({ id });
-      const todo = team.unfilledPaths(profile);
+      // The tracker block (Argus, D4) is needed only when something is written to Argus: a bug, a comment,
+      // an HLS checklist. Its gaps are asked for then, never before the import, and never block.
+      const isTracker = (p) => p === 'tracker' || p.startsWith('tracker.');
+      const todo = team.unfilledPaths(profile).filter((p) => !isTracker(p));
+      const trackerTodo = team.unfilledPaths(profile).filter(isTracker);
+      let trackerProblem = null;
+      try { team.trackerProfile(profile); } catch (e) { trackerProblem = e; }
+      if (trackerProblem || trackerTodo.length) {
+        const fields = [...new Set([...(trackerProblem ? ['tracker.projects'] : []), ...trackerTodo])];
+        const missing = !profile.tracker || profile.tracker.projects == null;
+        const what = missing ? 'tracker.projects is missing' : `${fields.length} tracker value(s) still TODO or invalid: ${fields.join(', ')}`;
+        need('bug-filing', 'Argus tracker values', `${id} — ${what}`,
+          `Fill the tracker block in teams/${id}.json (your squad's Argus project key(s), e.g. BS; copy the block from teams/_template.json`
+          + ' if it has none) and commit the file. Bug filing and other Argus writes stop and name the field until then.',
+          { type: 'team-values', team: id, file: `teams/${id}.json`, fields, explained: 'teams/_template.json' });
+      }
       if (todo.length) {
         need('import', 'QA team', `${id} — ${todo.length} value(s) still TODO: ${todo.join(', ')}`,
           `Fill them in teams/${id}.json (ask your squad lead) and commit the file. Scripts that need a TODO value stop and name it.`,
@@ -311,7 +326,8 @@ let teamScope = null;
             `Fix teams/${id}.json (domains: ids from qa-workflow/registry/knowledge.json, or []; surfaces: web, mobile, backend) and commit it.`,
             { type: 'team-values', team: id, file: `teams/${id}.json`, fields: ['domains', 'surfaces'], explained: 'teams/_template.json' });
         } else {
-          ok('QA team', `${id} (${profile.name}) — tracker Argus (legacy Jira prefix ${profile.jira?.projectKey}), BrowserStack ${profile.browserstack?.project}`
+          const argus = trackerProblem ? 'Argus projects not set' : `Argus ${team.trackerProfile(profile).projects.join(', ')}`;
+          ok('QA team', `${id} (${profile.name}) — tracker ${argus} (legacy Jira prefix ${profile.jira?.projectKey}), BrowserStack ${profile.browserstack?.project}`
             + ` · domains ${teamScope.domains.join(', ') || '(none)'} · surfaces ${teamScope.surfaces.join(', ')}`);
         }
       }

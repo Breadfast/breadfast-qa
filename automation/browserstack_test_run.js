@@ -29,7 +29,9 @@
  *
  * Flags:
  *   --folder-url  REQUIRED. The shared test-case folder link.
- *   --story       Jira key. Defaults to the folder name if it contains one.
+ *   --story       Story key: Argus (BS-31) or Jira-era (B10-56711). Defaults to the key in the folder name or tags.
+ *                 Only a Jira-era key goes into the run's and results' `issues`; an Argus key is left out
+ *                 (one line says so) until open item A8 confirms BrowserStack accepts it there.
  *   --platforms   auto (default) | comma list of ios,android,web
  *   --build       App Automate build name or hashed id, if auto-discovery picks wrong
  *   --since       ISO timestamp — ignore sessions older than this (one build can hold several runs)
@@ -55,6 +57,7 @@ const path = require('path');
 const creds = require(path.join(__dirname, 'config', 'credentials.js'));
 const framework = require(path.join(__dirname, 'config', 'framework.js'));
 const team = require(path.join(__dirname, 'config', 'team.js'));
+const { splitIssues, omittedNotice } = require(path.join(__dirname, 'browserstack', 'tm_issues.js'));
 
 const TM = 'https://test-management.browserstack.com/api/v2';
 const AA = 'https://api-cloud.browserstack.com/app-automate';
@@ -191,7 +194,7 @@ async function findRun(pr, name) {
   return null;
 }
 
-async function createRun(pr, name, caseIds, storyKey, platform, note) {
+async function createRun(pr, name, caseIds, storyKey, issues, platform, note) {
   const body = {
     test_run: {
       name,
@@ -201,7 +204,7 @@ async function createRun(pr, name, caseIds, storyKey, platform, note) {
       run_state: 'new_run',
       assignee: user.includes('@') ? user : 'qc.fintech@breadfast.com',
       tags: ['ai-created', ...(storyKey ? [storyKey] : []), `platform-${platform}`],
-      issues: storyKey ? [storyKey] : [],
+      issues,
       test_cases: caseIds,
       include_all: false,
     },
@@ -254,7 +257,7 @@ async function discoverBuild(methods, platform, hint) {
   return best;
 }
 
-function rowsFromSessions(best, methodToCase, storyKey) {
+function rowsFromSessions(best, methodToCase, issues) {
   const ordered = [...best.sessions].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   const latest = new Map();
   const attempts = new Map();
@@ -287,7 +290,7 @@ function rowsFromSessions(best, methodToCase, storyKey) {
         ...(seen > 1 ? ['', `This test has ${seen} sessions in build ${best.build.name} (re-runs). The status above`
           + ' is the LATEST session, i.e. the final verdict — not a tally.'] : []),
       ].join(NL),
-      issues: storyKey ? [storyKey] : [],
+      issues,
     });
   }
   return rows.sort((a, b) => Number(a.tcId.replace(/\D/g, '')) - Number(b.tcId.replace(/\D/g, '')));
@@ -323,10 +326,15 @@ async function verifyRun(pr, runId) {
   const folder = await folderMeta(pr, folderId);
   const cases = await casesInFolder(pr, folderId);
   if (!cases.length) throw new Error(`no test cases in folder ${folderId} — upload them first`);
-  // The team's Jira project when a profile is selected, otherwise any Jira key — never a fixed project.
-  const keyRe = team.storyKeyPattern(team.tryLoadTeam());
+  // The team's legacy Jira project and its Argus projects when a profile is selected, otherwise any
+  // issue key — never a fixed project.
+  const profile = team.tryLoadTeam();
+  const keyRe = team.storyKeyPattern(profile);
   const storyKey = STORY || (String(cases[0].folder_path || '').match(keyRe) || (cases[0].tags || []).join(' ').match(keyRe) || [''])[0];
   console.log(`cases in folder "${folder.name}": ${cases.length}${storyKey ? ` · story ${storyKey}` : ''}`);
+  // `issues` on the runs and results this invocation creates: a Jira-era key as before, an Argus key left out (A8).
+  const { issues, omitted } = splitIssues(storyKey ? [storyKey] : [], profile);
+  if (omitted.length) console.log(omittedNotice(omitted));
 
   const index = tmsIndex(storyKey);
   const bound = cases.filter((c) => index.has(c.identifier));
@@ -366,7 +374,7 @@ async function verifyRun(pr, runId) {
       if (!best && platform !== 'web') console.log(`   no App Automate build holds ${platform} sessions for these test names — nothing to back-fill`);
       else if (best) console.log(`   source build ${best.build.name} (${best.build.hashed_id}) covers ${best.covered}/${methodToCase.size} ${platform} test names`);
     }
-    const rows = best ? rowsFromSessions(best, methodToCase, storyKey) : [];
+    const rows = best ? rowsFromSessions(best, methodToCase, issues) : [];
 
     if (DRY) {
       const pre = mapped ? `would post into ${mapped} (--run-map)` : `would ${NEW_RUN ? 'create a new run' : 'reuse-or-create'} "${runName}" with ${caseIds.length} cases`;
@@ -380,7 +388,7 @@ async function verifyRun(pr, runId) {
 
     const existing = mapped ? { identifier: mapped } : (NEW_RUN ? null : await findRun(pr, runName));
     const runId = existing ? (existing.identifier || existing.id)
-      : await createRun(pr, runName, caseIds, storyKey, platform,
+      : await createRun(pr, runName, caseIds, storyKey, issues, platform,
         best ? `Results back-filled from App Automate build ${best.build.name}.` : 'Results posted live by the suite.');
     console.log(`   run ${runId}${mapped ? ' (targeted via --run-map)' : existing ? ' (reused by name)' : ' (created)'}`);
 
