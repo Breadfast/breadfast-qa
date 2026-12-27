@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOOK = path.join(repo, 'scripts', 'hooks', 'block-atlassian.mjs');
 const run = (event) => spawnSync(process.execPath, [HOOK], { input: typeof event === 'string' ? event : JSON.stringify(event), encoding: 'utf8' });
-const blocked = (event) => { const r = run(event); return r.status === 2 && /Jira is retired/.test(r.stderr) && /Argus/.test(r.stderr); };
+const blocked = (event) => { const r = run(event); return r.status === 2 && /Jira and Confluence are retired/.test(r.stderr) && /Argus/.test(r.stderr) && /Google Docs/.test(r.stderr); };
 const allowed = (event) => run(event).status === 0;
 
 test('every Jira MCP operation is blocked, reads included, on every Atlassian server name', () => {
@@ -31,13 +31,17 @@ test('Atlassian writes are blocked, Confluence included; generic execute tools a
   assert.ok(blocked({ tool_name: 'mcp__claude_ai_Atlassian_MCP__search', tool_input: { query: 'x', targetApp: 'JIRA' } }));
 });
 
-test('Confluence reads, account info and non-Atlassian tools still work', () => {
-  for (const op of ['getConfluencePage', 'getConfluenceContent', 'searchConfluenceUsingCql', 'atlassianUserInfo', 'getAccessibleAtlassianResources']) {
-    assert.ok(allowed({ tool_name: `mcp__claude_ai_Atlassian_MCP__${op}`, tool_input: {} }), `${op} must stay allowed`);
+test('Confluence is retired too: reads, account info and generic Atlassian tools are all blocked', () => {
+  for (const op of ['getConfluencePage', 'getConfluenceContent', 'searchConfluenceUsingCql', 'getPagesInConfluenceSpace',
+    'atlassianUserInfo', 'getAccessibleAtlassianResources', 'search', 'fetch', 'discover', 'executeRead', 'getTeamworkGraphContext']) {
+    assert.ok(blocked({ tool_name: `mcp__claude_ai_Atlassian_MCP__${op}`, tool_input: {} }), `${op} must be blocked`);
   }
-  assert.ok(allowed({ tool_name: 'mcp__claude_ai_Atlassian_MCP__search', tool_input: { query: 'x', targetApp: 'CONFLUENCE' } }));
-  assert.ok(allowed({ tool_name: 'mcp__claude_ai_Figma__get_screenshot', tool_input: {} }));
-  assert.ok(allowed({ tool_name: 'Read', tool_input: { file_path: '/x/atlassian.net.md' } }));
+});
+
+test('non-Atlassian tools still work, Google Drive included (where specs live now)', () => {
+  for (const tool_name of ['mcp__claude_ai_Figma__get_screenshot', 'mcp__claude_ai_Google_Drive__read_file_content', 'Read', 'Grep']) {
+    assert.ok(allowed({ tool_name, tool_input: {} }), `${tool_name} must stay allowed`);
+  }
 });
 
 test('Bash network calls to atlassian.net are blocked; text that only mentions it is not', () => {
