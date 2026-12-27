@@ -8,7 +8,7 @@
 
 ## 1. Environment Setup (before every session)
 
-1. Active session ID lives in `<storyDir>/current_session.txt` — **per story**, written by that story's own session script (e.g. `B10-XXXXX/current_session.txt`). Read it before starting. (There is no global session file; the old `D:/BreadfastQA/current_session.txt` path never existed.)
+1. Active session ID lives in `<storyDir>/current_session.txt` — **per story**, written by that story's own session script (e.g. `BS-<n>/current_session.txt`; a Jira-era story `B10-XXXXX/current_session.txt`). Read it before starting. (There is no global session file; the old `D:/BreadfastQA/current_session.txt` path never existed.)
 2. Check the session is alive:
    ```js
    const r = await bsReq('GET', `/wd/hub/session/${SID}`);
@@ -256,7 +256,7 @@ Test Case ID,Title,Folder ID,Folder Path,State,Owner,Priority,Type of Test Case,
 | 12 | **Template** | author | Case template type | Always `Steps` |
 | 13 | **Steps** | author | One test step | Free text. **One row per step.** |
 | 14 | **Expected Result** | author | Expected outcome of that step | Free text, paired with the Step on the same row |
-| 15 | **Issues** | author | Linked Jira key | Story id, e.g. `B10-XXXXX` |
+| 15 | **Issues** | author | Linked story key | Story id. Jira-era cases keep their B10 key, e.g. `B10-XXXXX`. Argus story (since 27 Dec 2026): its key, e.g. `BS-<n>`, sent as `issues` like a Jira-era key (A8, checked 27 Dec 2026: Test Management stores an Argus key in a **test case's** `issues` (it types every key as a Jira issue); runs and results were not checked). |
 | 16 | **Tags** | author | Tags | `ai-created` for generated cases |
 | 17 | **Status (latest)** | system | Latest run status | Blank until executed |
 | 18 | **Attachments** | system/author | Attachment refs | Blank |
@@ -372,7 +372,7 @@ DELETE /api/v2/projects/{PR-x}/test-cases/{TC-xxxxx}         ← remove
     "template": "test_case_steps",
     "automation_status": "not_automated",
     "tags": ["ai-created"],
-    "issues": ["B10-XXXXX"],           // ← array of PLAIN STRINGS on input
+    "issues": ["B10-XXXXX"],           // ← array of PLAIN STRINGS on input (Jira-era or Argus key; read back as {jira_id, issue_type})
     "test_case_steps": [               // ← `test_case_steps`, NOT `steps`
       { "step": "<p>…</p><br/>", "result": "<p>…</p><br/>" }
     ] } }
@@ -440,11 +440,13 @@ Helper functions (`bsReq`, `getSource`, `findElement(s)`, `clickEl`, `tap`, `sle
 Operator instruction (a qa-validate run, 2026-11-26, standing): the manual pass of the approved suite gets a run of its own,
 named `<TICKET> — <story title> — Manual Execution`, separate from the automated run of §10.8.
 
+> Runs and results: `create_manual_run.js` puts the story key and each failed case's bug key into `issues`. Jira-era keys go in as before; an Argus key is still left out here, because A8, checked 27 Dec 2026: Test Management stores an Argus key in a **test case's** `issues` (it types every key as a Jira issue); runs and results were not checked.
+
 ```
 node automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json [--project PR-x] [--dry]
 ```
 - `manual-run.json` = `{story, name, description, cases:[{tc, status, description, issues}]}` built from the per-case
-  verdicts. **Real statuses**: `failed` carries its bug key in `issues`; deferred cases are `skipped`; never a blanket `passed`.
+  verdicts. **Real statuses**: `failed` carries its bug key in `issues` (Jira-era B10 keys; an Argus bug key is not sent on results yet — runs and results were not covered by the A8 check — so name the Argus bug in the result `description`); deferred cases are `skipped`; never a blanket `passed`.
 - Read-back is over **every page** (`/test-runs/<TR>/test-cases`, page size 30). A case deleted from the folder drops out of
   the run silently while its result POST still answers 200 (seen 2026-11-26: one case 404'd and the run held 37 of 38).
 - Idempotent by run name; re-running re-posts results to the same run.
@@ -459,9 +461,13 @@ node automation/browserstack/create_manual_run.js --results <story>/execution-re
 **One command, story-agnostic:**
 
 ```bash
-node automation/browserstack_test_run.js --folder-url "<the shared folder link>" --story B10-xxxxx --dry
-node automation/browserstack_test_run.js --folder-url "<the shared folder link>" --story B10-xxxxx
+node automation/browserstack_test_run.js --folder-url "<the shared folder link>" --story <STORY-KEY> --dry
+node automation/browserstack_test_run.js --folder-url "<the shared folder link>" --story <STORY-KEY>
 ```
+
+`<STORY-KEY>` is the story's tracker key: a Jira-era story keeps its `B10-xxxxx`; a new story uses its Argus key
+(e.g. `BS-<n>`, Argus since 27 Dec 2026). The script writes that key into each run's and result's `issues`.
+> A8, checked 27 Dec 2026: Test Management stores an Argus key in a **test case's** `issues` (it types every key as a Jira issue); runs and results were not checked. So `upload_browserstack.js` and `reconcile_folder.js` send Argus keys on cases; the run scripts still leave them out of run and result `issues` and print one line saying so.
 
 It derives project + folder from the link, indexes the story's automated tests out of the framework's
 `@TmsLink` annotations, flips `automation_status` to `automated` on exactly those cases, creates **one run

@@ -12,16 +12,18 @@
 
 ## 1. Reusable artifacts (Workflow 1 outputs = the baseline)
 
-All under the per-story folder `D:\breadfast-qa\<TICKET>\`.
+All under the per-story folder `D:\breadfast-qa\<TICKET>\` — `<TICKET>` is the story's tracker key: an Argus key for a
+new story (e.g. `BS-<n>`, Argus since 27 Dec 2026); a Jira-era folder keeps its `B10-<n>` name and records its Argus
+key in `tracker.key` (§6).
 
 | Artifact key | Path | Produced by (skill) | Direct source | Depends on (upstream artifacts) |
 |---|---|---|---|---|
-| `requirements` | `requirements-analysis/requirements.md` | `story-analysis` | Jira (desc+AC+comments) | — |
+| `requirements` | `requirements-analysis/requirements.md` | `story-analysis` | the tracker story snapshot — Argus since 27 Dec 2026 (desc + AC sources + comments); Jira-era: Jira | — |
 | `figma-analysis` | `figma-analysis/analysis.md` (+ `frames/*.png`, `extract/*.json`) | `figma-analysis` | Figma (frames) | — |
-| `clarifications` | `clarification/clarifications.md` | `clarification` (grill-me) | Jira (AC+comments) | requirements, figma-analysis |
+| `clarifications` | `clarification/clarifications.md` | `clarification` (grill-me) | the tracker story (AC+comments) | requirements, figma-analysis |
 | `impact` | `impact-analysis/impact.md` | `impact-analysis` | — | requirements, figma-analysis |
 | `exploratory-notes` **(conditional)** | `evidence/exploratory-notes.md` | `exploratory-testing` (Mode A) | the running app | requirements, figma-analysis, impact |
-| `hls` | `hls/hls.md` (+ Jira checklist publish record) | `test-design` (Phase A) | — | requirements, figma-analysis, impact, clarifications |
+| `hls` | `hls/hls.md` (+ the publish record of the Argus HLS checklist, `npm run post-hls`; Jira-era: the Jira checklist) | `test-design` (Phase A) | — | requirements, figma-analysis, impact, clarifications |
 | `testcases` | `testcases/testcases.csv` (+ `coverage-notes.md`) | `test-design` (Phase B) | — | hls, requirements, impact |
 | `testcase-review` | `testcases/review.md` | `testcase-review` | — | testcases |
 | `browserstack-import` | `browserstack/import-report.md` | `browserstack-mgmt` (Mode A) | — | testcase-review |
@@ -42,7 +44,7 @@ Workflow 2 outputs **may** also be tracked (optional, same record shape): `testc
 ## 2. Dependency DAG
 
 ```
-        sources.jira ───────► requirements ──────────────┐
+     sources.tracker ───────► requirements ──────────────┐
                      └──────► clarifications ◄──┐         ├──► impact ──┐
                                                 │         │             ├──► hls ──► testcases
         sources.figma ─────► figma-analysis ────┴─────────┘─────────────┘      ┌──────────┘
@@ -51,9 +53,9 @@ Workflow 2 outputs **may** also be tracked (optional, same record shape): `testc
                                                               testcase-review ──► browserstack-import
                                                                      └──────────► automation ◄─ testcases
 ```
-- `requirements ← jira`
+- `requirements ← tracker`  *(the story source; `jira` before 27 Dec 2026 — a Jira-era artifact's `derivedFrom.jira` is read as its legacy alias)*
 - `figma-analysis ← figma`
-- `clarifications ← jira (AC/comments)`  *(requirements + figma-analysis are **context**, not cascade edges — they inform clarification but do not invalidate it; its only staleness trigger is a **material** jira change, so regenerating requirements does not needlessly re-open the interactive gate)*
+- `clarifications ← tracker (AC/comments)`  *(requirements + figma-analysis are **context**, not cascade edges — they inform clarification but do not invalidate it; its only staleness trigger is a **material** story change, so regenerating requirements does not needlessly re-open the interactive gate)*
 - `impact ← requirements, figma-analysis`
 - `exploratory-notes ← requirements, figma-analysis, impact`  *(optional)*
 - `hls ← requirements, figma-analysis, impact, clarifications`
@@ -61,7 +63,7 @@ Workflow 2 outputs **may** also be tracked (optional, same record shape): `testc
 - `testcase-review ← testcases`
 - `browserstack-import ← testcase-review`  *(**not** `testcases` — nothing reaches the test-management system ahead of the review gate)*
 
-Cascade: a change to `jira` regenerates `requirements` → `impact` → `hls` → `testcases` → `testcase-review` → `browserstack-import` (and `clarifications` via the materiality gate, §5). A change to `figma` regenerates `figma-analysis` → `impact`, `hls`, the suite below it, and the visual baseline. **A changed AC now reaches the imported suite** instead of stopping at the HLS.
+Cascade: a change to the story (`tracker`; legacy `jira`) regenerates `requirements` → `impact` → `hls` → `testcases` → `testcase-review` → `browserstack-import` (and `clarifications` via the materiality gate, §5). A change to `figma` regenerates `figma-analysis` → `impact`, `hls`, the suite below it, and the visual baseline. **A changed AC now reaches the imported suite** instead of stopping at the HLS.
 
 **Workflow-2 outputs extend the same DAG** (when tracked): `testcase-reconciliation ← testcases`; `automation ← testcases`; `visual-findings ← figma-analysis`; `defects ← execution, visual-findings`; `qa-summary ← execution, visual-findings, defects`. So a regenerated baseline artifact cascades into WF2 outputs exactly as within the baseline.
 
@@ -86,7 +88,8 @@ One state file per story records **current known source fingerprints** and **one
 
 | Source | Cheap freshness signal | Content fingerprint |
 |---|---|---|
-| **Jira** | issue `updated` timestamp | `sha256(normalize(summary + description + AC field + comments[]))` — `fieldsHashed` records exactly which fields were included |
+| **Tracker** (Argus story, since 27 Dec 2026) | item update time, else the snapshot's `fetchedAt` | `sha256(normalize(title + description + AC sources + comments[]))` over the story snapshot (`story-snapshot/1`, `npm run tracker -- snapshot <KEY>`) — AC sources = every non-description source (PRD doc text, Google Doc link or the text read into it, archived Jira checklist); `fieldsHashed` records exactly which fields were included. Written by `qa-cli.js fingerprint <storyDir> --snapshot <file>` |
+| **Jira** (LEGACY — Jira-era stories only) | archived issue `updated` timestamp | `sha256(normalize(summary + description + AC field + comments[]))` from an **archived** Jira issue JSON (`qa-cli.js fingerprint-jira`); Jira is retired and is never read live |
 | **Figma** | `GET /v1/files/<key>?depth=1` → `lastModified` + `version` (one cheap call, no frame export) | `framesHash` = `sha256` over exported frame PNGs (computed only when frames are (re)exported) |
 | **Domain** | domain skill `version:` | `sha256` of the domain skill content |
 | **Generator** | skill `version:` in `qa-workflow/skills/<name>/SKILL.md` | — (compared by `<skill>@<major.minor>`) |
@@ -105,7 +108,14 @@ bump and a business-rule change each invalidated nothing.)*
 > lock.** `qa-cli.js status` reports when the wrapped sources moved and the version did not, so the
 > discipline is visible rather than assumed.
 
-Normalization for Jira hashing: trim, collapse whitespace, strip volatile markup, sort comments by id — so cosmetic re-renders don't produce false changes.
+Normalization for story hashing (the tracker, and the legacy Jira hash — the same function): trim, collapse whitespace, strip volatile markup, sort comments by id — so cosmetic re-renders don't produce false changes.
+
+> **A Google Doc spec is only as fresh as what was read into the snapshot.** A `prdDocLink` AC source contributes its
+> `text` once the Google Doc has been read with the Google Drive connector and written into that entry (with its read
+> time); until then only the link is hashed, so an edit to the Google Doc invalidates nothing. Record it with
+> `npm run tracker -- snapshot <KEY> --out <file> --doc-text <the doc's text, saved to a file>` before
+> `qa-cli.js fingerprint`; `--keep-doc-text` carries an earlier read over, marked as carried over, and never across a
+> changed link.
 
 **The figma fingerprint** (used in `derivedFrom.figma` and staleness rule b) = `framesHash` when available, else `sha256(version + sorted(nodeIds))`. Prefer `framesHash`: Figma `version` increments on *any* edit to the file, so a version-only comparison regenerates `figma-analysis` even when the specific compared frames are unchanged (false positive). `lastModified`/`version` are the **cheap first-pass** signal (one `depth=1` call); when they differ, re-export the frames and compare `framesHash` to **confirm** the compared frames actually changed before regenerating. If per-node `lastModified` is available, prefer node-level comparison to scope invalidation to the affected frames only.
 
@@ -117,7 +127,8 @@ set is the **eight-key baseline** plus any conditional artifact this story produ
 ```
 1. Load qa-state.json (or treat all artifacts as missing if absent).
 2. Fetch current source signals:
-   - jira: updated + hash   (Atlassian MCP)
+   - tracker: updated + hash   (`npm run tracker -- snapshot <KEY> --out <file>`, piped to `qa-cli.js reconcile` on stdin;
+     a legacy archived Jira issue JSON is still accepted — Jira itself is never read)
    - figma: lastModified + version   (Figma REST, depth=1)
    - domains: version per consumed domain
 3. Detect HUMAN EDITS first (checksum drift, without a source change):
@@ -127,7 +138,7 @@ set is the **eight-key baseline** plus any conditional artifact this story produ
 4. Mark an artifact STALE if ANY:
    (a) missing OR status in {missing, partial, stale} OR file absent on disk
        (status "complete" and "modified" are reusable)
-   (b) a source in its derivedFrom changed              → (Jira changed / Figma changed)
+   (b) a source in its derivedFrom changed              → (story changed in the tracker / Figma changed)
    (c) an upstream artifact it depends on is stale       → (transitive cascade)
    (d) generator version > stored generator version      → (methodology refined; = the `lock` seam)
    (e) a consumed domain's fingerprint changed           → (business rules changed)
@@ -142,14 +153,15 @@ set is the **eight-key baseline** plus any conditional artifact this story produ
 9. Reuse every non-stale artifact (including "complete" and "modified") as-is.
 ```
 
-> **Clarifications materiality gate (step 4 exception):** a Jira change flags `requirements`/`hls` stale mechanically, but **`clarifications`** is marked *candidate-stale* only — a lightweight diff-classification (§5.2) then decides regenerate (material: new/changed requirements) vs carry-forward (cosmetic). This keeps the interactive grill-me gate from firing on typo-level edits.
+> **Clarifications materiality gate (step 4 exception):** a story change (tracker; legacy Jira) flags `requirements`/`hls` stale mechanically, but **`clarifications`** is marked *candidate-stale* only — a lightweight diff-classification (§5.2) then decides regenerate (material: new/changed requirements) vs carry-forward (cosmetic). This keeps the interactive grill-me gate from firing on typo-level edits.
 
 ### 5.1 Mapping to the requested regeneration rules
 | Requested rule | Mechanism |
 |---|---|
-| Jira story changed | rule (b) on `sources.jira` → regen `requirements` (+cascade) |
-| Acceptance Criteria changed | AC is inside the Jira hash → rule (b) |
-| Comments introduce new requirements | comments in the Jira hash → rule (b) **+ materiality gate (§5.2)** |
+| Story changed in the tracker | rule (b) on `sources.tracker` (legacy `sources.jira`) → regen `requirements` (+cascade) |
+| Acceptance Criteria changed | every AC source is inside the tracker hash → rule (b) |
+| Comments introduce new requirements | comments in the tracker hash → rule (b) **+ materiality gate (§5.2)** |
+| Jira-era story moved to Argus (once) | `tracker-link <dir> --argus <KEY> --imported-from <B10-KEY>`, `fingerprint --snapshot`, then `rebaseline <dir> --by "<operator>" --reason "<why>"` after checking Argus against the archive (`npm run tracker -- history <B10-KEY>`). It moves `derivedFrom.jira` → `derivedFrom.tracker` only for artifacts current against the last Jira fingerprint; a stale one stays stale. Without it every Jira-derived artifact reads as changed by rule (b), because the Argus text hashes differently. Recorded in `rebaselines[]` with the operator's name |
 | Figma design changed | figma fingerprint differs → rule (b) on `sources.figma` → regen `figma-analysis` (+cascade) |
 | Artifact missing/incomplete | rule (a) |
 | Artifact hand-edited (no source change) | step 3 → status `modified`, **reused** (human edit wins) |
@@ -176,30 +188,37 @@ interacts with freshness.
   **requirement → clarification → coverage change → ratification → test-case coverage.**
 
 ### 5.2 Materiality gate (clarifications only)
-A Jira change flags `requirements`/`hls` stale mechanically, but **`clarifications`** should re-open (re-run grill-me) only when AC/comments introduce **new/changed requirements**, not on typo-level edits. So: the engine marks `clarifications` *candidate-stale* on any Jira change; a lightweight diff-classification decides **regenerate** (material change) vs **carry forward** (cosmetic). This keeps the interactive clarification gate from firing needlessly.
+A story change (tracker; legacy Jira) flags `requirements`/`hls` stale mechanically, but **`clarifications`** should re-open (re-run grill-me) only when AC/comments introduce **new/changed requirements**, not on typo-level edits. So: the engine marks `clarifications` *candidate-stale* on any story change; a lightweight diff-classification decides **regenerate** (material change) vs **carry forward** (cosmetic). This keeps the interactive clarification gate from firing needlessly.
 
 ## 6. `qa-state.json` field reference
 
 | Field | Type | Meaning |
 |---|---|---|
 | `schemaVersion` | int | contract version (currently `1`) |
-| `ticket` | string | Jira key, e.g. `B10-XXXXX` |
+| `ticket` | string | the story folder's key: an Argus key for a new story (e.g. `BS-<n>`); a Jira-era folder keeps its `B10-XXXXX` and records its Argus key in `tracker.key` |
 | `updatedAt` | ISO datetime | last reconcile/update |
 | `generatedBy` | string | `<workflow>@<version>` that last wrote the file |
-| `sources.jira.updated` | ISO datetime | Jira issue `updated` at last reconcile |
-| `sources.jira.hash` | sha256 | fingerprint of hashed Jira fields |
-| `sources.jira.fieldsHashed` | string[] | which fields fed the hash (e.g. `["summary","description","ac","comments"]`) |
+| `sources.tracker.platform` | string | `argus` (since 27 Dec 2026) |
+| `sources.tracker.key` | string \| null | the Argus key the snapshot was taken from |
+| `sources.tracker.updated` | string | item update time, else the snapshot's fetch time |
+| `sources.tracker.hash` | sha256 | fingerprint of the story snapshot (§4) |
+| `sources.tracker.fieldsHashed` | string[] | which fields fed the hash (e.g. `["summary","description","ac","comments"]`) |
+| `sources.jira.updated` | ISO datetime | LEGACY (Jira-era stories): Jira issue `updated` at last reconcile |
+| `sources.jira.hash` | sha256 | LEGACY: fingerprint of hashed Jira fields |
+| `sources.jira.fieldsHashed` | string[] | LEGACY: which fields fed the hash (e.g. `["summary","description","ac","comments"]`) |
 | `sources.figma.fileKey` | string | per-story Figma file key |
 | `sources.figma.nodeIds` | string[] | frame node ids compared |
 | `sources.figma.lastModified` | ISO datetime | Figma `lastModified` |
 | `sources.figma.version` | string | Figma `version` id |
 | `sources.figma.framesHash` | sha256 \| null | fingerprint of exported frame PNGs (null if not yet exported) |
+| `tracker` | `{platform, key, id, project, url, importedFrom}` | where the story lives now (`argus`), written by `fingerprint` or `tracker-link`; `importedFrom` = the Jira key of an imported story |
+| `rebaselines[]` | `{at, by, reason, from, to, artifacts, skipped}` | operator-attributed moves of provenance from Jira to the tracker (`qa-cli.js rebaseline`) |
 | `domains` | map<domainId, {version, checksum}> | consumed-domain fingerprints (optional) |
 | `artifacts.<key>.path` | string | artifact path, relative to story dir |
 | `artifacts.<key>.status` | enum | `complete` \| `modified` (hand-edited, reused) \| `partial` \| `missing` \| `stale` |
 | `artifacts.<key>.generatedAt` | ISO datetime | when produced |
 | `artifacts.<key>.generator` | string | `<skill>@<version>` that produced it |
-| `artifacts.<key>.derivedFrom` | map<name, sha256> | fingerprints of sources/upstream-artifacts at generation time |
+| `artifacts.<key>.derivedFrom` | map<name, sha256> | fingerprints of sources/upstream-artifacts at generation time (`tracker` \| `figma` \| `<artifactKey>`; legacy `jira`) |
 | `artifacts.<key>.checksum` | sha256 | fingerprint of the artifact file content |
 | `artifacts.<key>.domains` | string[] | domains consumed (optional) |
 | `artifacts.<key>.notes` | string | optional |

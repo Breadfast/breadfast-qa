@@ -4,7 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { REPO, checkIsolation, scanText, loadRegistry, compileMarker, coreInstructionFiles } from './knowledge-isolation.mjs';
+
+const requireCjs = createRequire(import.meta.url);
 
 const reg = loadRegistry();
 const read = (f) => readFileSync(path.join(REPO, f), 'utf8');
@@ -21,6 +24,18 @@ test('the checker actually catches a planted leak (Card fact in core, sensitive 
   assert.ok(scanText('x.md', 'shared acct 01203365955', { sensitive: reg.sensitiveMarkers }).length);
   assert.ok(scanText('x.md', 'tap (195, 810)', { sensitive: reg.sensitiveMarkers }).length);
   assert.deepEqual(scanText('CLAUDE.md', 'Run qa-cli.js knowledge and read only your plan', markers), []);
+});
+
+test('the issue-key term matches every tracker key the workflow knows (Jira-era B10 and Argus), and nothing else', () => {
+  // D4 (27 Dec 2026): story keys are B10-<n> (Jira-era) or an Argus key. The term is the same explicit
+  // list team.js recognises, so "UTF-8" or "ISO-27001" is never read as an issue key.
+  const issueTerms = Object.values(reg.domains).flatMap((d) => d.terms || []).filter((t) => /B10/.test(t));
+  assert.deepEqual(issueTerms, ['\\b(?:B10|BS|CA|CMS|MA|PI|PS|RMS)-[0-9]+\\b']);
+  const prefixes = issueTerms[0].match(/\(\?:([^)]+)\)/)[1].split('|');
+  assert.deepEqual(prefixes, requireCjs(path.join(REPO, 'automation/config/team.js')).TRACKER_KEY_PREFIXES, 'registry and team.js disagree on the tracker keys');
+  const re = compileMarker(issueTerms[0]);
+  for (const k of ['B10-61975', 'B10-5303', 'BS-31', 'MA-9', 'CA-12', 'CMS-4', 'PI-7', 'PS-100', 'RMS-2']) assert.ok(re.test(`see ${k} for details`), k);
+  for (const t of ['UTF-8', 'ISO-27001', 'SHA-256', 'B10-XXXXX', 'BS-<n>', 'GPS-3', 'XBS-31', 'PR-5']) assert.ok(!re.test(t), t);
 });
 
 test('registry: every listed file exists, owners are real teams, markers compile, no file is in two layers', () => {
@@ -74,7 +89,7 @@ test('the gate rules survived the knowledge move (core-rules presence)', () => {
   const claude = read('CLAUDE.md');
   for (const phrase of [
     'Reviewing is yours; approving is not',
-    'The Jira post contains the HLS and NOTHING ELSE',
+    'The HLS post contains the HLS and NOTHING ELSE',
     'Defect Grounding Gate',
     'complete-check',
     'coverage-changing decision',

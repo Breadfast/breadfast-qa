@@ -53,6 +53,19 @@ test('an untagged or unsourced fact fails — a guess must not read like a fact'
   assert.ok(codes(lint(validContext({ Product: '- X. [inferred: grep]' }))).includes('bad-tag'), 'a date is required');
 });
 
+test('a fact confirmed in Argus (argus:<KEY>, prd:<n>) passes, and jira:<KEY> stays valid for Jira-era facts', () => {
+  for (const src of ['argus:BS-31', 'argus:MA-9', 'argus:RMS-1200', 'prd:219', 'jira:B10-61234']) {
+    assert.deepEqual(codes(lint(validContext({ Product: `- Coupons at checkout. [confirmed: ${src}; 2026-12-27]` }))), [], src);
+  }
+  for (const src of ['argus:bs-31', 'argus:BS31', 'argus:BS-', 'argus:ABCDEFGHIJK-1', 'prd:Q4', 'prd:', 'argus: BS-31']) {
+    const r = lint(validContext({ Product: `- X. [confirmed: ${src}; 2026-12-27]` }));
+    assert.ok(codes(r).includes('bad-tag'), src);
+  }
+  const msg = lint(validContext({ Product: '- X. [confirmed: somewhere; 2026-12-27]' })).errors.find((e) => e.code === 'bad-tag').message;
+  assert.match(msg, /argus:<KEY>/);
+  assert.match(msg, /jira:<KEY>/);
+});
+
 test('[unknown] facts need an open question; missing sections and the verified line are errors', () => {
   assert.ok(codes(lint(validContext({ Product: '- X. [unknown]', open: '(none yet)' }))).includes('unknown-without-question'));
   assert.ok(codes(lint('# x\n## Product\n- a [unknown]\n')).includes('missing-section'));

@@ -92,7 +92,8 @@ ACs never raised.
       constructs a page object.
 - [ ] Package matches the surface under test (`cardService/adminPanel`, `mainAdminPortal/…`,
       `customerApp/androidNative/…`).
-- [ ] Class name is `B10_<id>_<Feature>Tests`.
+- [ ] Class name is `<PROJECT>_<n>_<Feature>Tests` from the story key (D1): `BS_<n>_<Feature>Tests` for an Argus story,
+      `B10_<id>_<Feature>Tests` for a Jira-era one.
 
 ### B. New assets — necessity and placement
 - [ ] Every new class is justified in `framework-reference.md` against the reuse ladder
@@ -212,8 +213,10 @@ ACs never raised.
 
 ### G. Build and shared-tree hygiene
 - [ ] `mvn -q test-compile` from the framework root is green (compile + checkstyle at `validate`).
-- [ ] `checkstyle-suppressions.xml` `TypeName` suppression is scoped to `B10_\d+_\w+Tests\.java$`, not
-      broadened.
+- [ ] `checkstyle-suppressions.xml` `TypeName` suppression is scoped to the story-key class pattern, not
+      broadened: `B10_\d+_\w+Tests\.java$` today; the Argus-key pattern
+      `[/\\][A-Z][A-Z0-9]{0,9}_\d+_\w+Tests\.java$` once the framework owners adopt it (D8).
+      Until then a new `BS_<n>_…Tests` class fails checkstyle `TypeName`, so until the framework owners adopt the Argus-key pattern (D8; a prepared change is with them), automation for a new Argus-keyed story waits: ask the operator to record it with `qa-cli.js defer <storyDir> automation --by "<operator>" --reason "D8: the framework does not accept BS_<n> classes yet"` (a deferral is the operator's call, never self-granted), and run the manual pass as usual. Never widen the suppression from a story branch.
 - [ ] `git status` shows **only** files this story authored. No file that was already untracked or
       modified on arrival is staged — that is someone's in-flight work. (§9.1)
 - [ ] Branch matches the hook-enforced `<year>/sprintQ<n>.<n>/<name>`.
@@ -225,8 +228,11 @@ ACs never raised.
       match the module convention.
 - [ ] The `automation/README.md` traceability table is complete — non-automatable cases **declared
       with a reason**, never dropped.
-- [ ] Every open Jira **bug subtask** on the story maps to a test, or is explicitly declared
-      visual-only / not-automated. Cross-check against Jira, not against your own notes. (§9.8)
+- [ ] Every open **bug sub-task** on the story maps to a test, or is explicitly declared
+      visual-only / not-automated. Cross-check against the tracker — `npm run tracker -- children <KEY> --type Bug
+      --open` (Argus since 27 Dec 2026) — not against your own notes. `--open` drops completed and Cancelled items
+      only; read the column it prints for each one ("Bug Deferred", "Known issue", "Non Reproducible" are still
+      listed, and whether they need a test is your call). (§9.8)
 
 ### J. Structural alignment against the human-authored references (v1.3)
 - [ ] The 2–3 golden references named in `framework-reference.md` are **human-authored**, with the

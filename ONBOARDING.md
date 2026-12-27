@@ -52,7 +52,7 @@ defensible verdict. By hand, that has four chronic failure modes:
 2. **Deterministic conformance; AI as residual.** An ordered pipeline of deterministic validators decides
    conformance; the LLM runs **only** where determinism is impossible.
 3. **Split at the implementation boundary.** Shift-left produces the reusable baseline and publishes scenarios
-   to Jira *before* code lands; post-dev reconciles that baseline and validates the delivery.
+   to the tracker (Argus since 27 Dec 2026) *before* code lands; post-dev reconciles that baseline and validates the delivery.
 4. **Never block; always ask.** A prerequisite gate runs *first*, proves each access item with one real
    authenticated call, and asks for what's missing **in a single batch**.
 
@@ -113,11 +113,11 @@ flowchart TD
     CLI --> CAP["capabilities/ — visual = instance #1 (L1–L7)"]
     CAP --> LIB
     LIB --> PORTS["Ports — Validator · ExpectedModelProvider<br/>ActualCaptureProvider · Resolver · Judge"]
-    PORTS -. implemented by .-> ADP["Adapters — Atlassian MCP · Figma session+REST<br/>BrowserStack v2 · Playwright · Appium · ClaudeJudge"]
+    PORTS -. implemented by .-> ADP["Adapters — Argus tracker · Figma session+REST<br/>BrowserStack v2 · Playwright · Appium · ClaudeJudge"]
     SK --> DOM["Team knowledge plan — qa-cli knowledge"] --> BIZ["qa-workflow/domains/&lt;d&gt;/ + teams/&lt;team&gt;/ — per-team product truth"]
     SK --> METH["docs/ai/** — methodology (source of truth)"]
     LIB --> STATE["<b>qa-state.json</b> — per-story ledger"]
-    CAP --> FIND["Findings → Health → Reports → Jira defects"]
+    CAP --> FIND["Findings → Health → Reports → Argus defects"]
 ```
 
 Arrows are **dependency direction**: everything points down toward the code plane and its ports; adapters
@@ -135,7 +135,7 @@ implement ports and are never imported by the core. Fallback rule: **the core ne
 | **Capabilities** | a concrete `(Expected, Actual, Validators)` triple; visual = #1 | [`capabilities/visual/`](qa-workflow/capabilities/visual/) |
 | **AI Residual** | L8 — runs only over the residual worklist via an injected judge | [`residual.js`](qa-workflow/lib/conformance/residual.js) |
 | **Screen Registry** | `screenId` → frames per platform/locale + curated components + profile | [`docs/ai/screens/`](docs/ai/screens/) |
-| **Jira · Figma · BrowserStack** | Atlassian MCP (story, HLS, defects) · capture with browser session **PRIMARY**, REST fallback, MCP last · Test Management **API v2** + App Automate | MCP · [`figma-connect.js`](qa-workflow/bin/figma-connect.js) · [`automation/`](automation/) |
+| **Argus · Figma · BrowserStack** | Argus REST through the tracker contract (story snapshot, Jira-era history, HLS checklist, defects, evidence; Argus since 27 Dec 2026 — Jira and Confluence are retired) · capture with browser session **PRIMARY**, REST fallback, MCP last · Test Management **API v2** + App Automate | [`automation/tracker/`](automation/tracker/README.md) · [`automation/argus/`](automation/argus/README.md) · [`figma-connect.js`](qa-workflow/bin/figma-connect.js) · [`automation/`](automation/) |
 | **Automation** | generated **inside the Java framework** (web→Selenium, mobile→Appium; path configurable, default `D:\projects`); legacy Playwright in-repo at [`automation/legacy/`](automation/legacy/) maintained, new Playwright on explicit request only | [automation-generation.md](docs/ai/automation/automation-generation.md) · [`automation/`](automation/) |
 | **Reporting** | per-screen verdicts, findings, patterns, gaps, health, QA Summary | [`finding.js`](qa-workflow/lib/conformance/finding.js) |
 | **Execution engine** | one continuous session owns one browser/app session per story | [execution-engine.md](docs/ai/execution-engine.md) |
@@ -145,7 +145,7 @@ freshness, ledger) · ADR-003 (conformance) · QA_PROCESS 5–6 (reporting).
 
 ## 2.4 How they interact on one run
 
-An operator runs `/qa-validate`; the **workflow** clears **Phase 0**, then hands live Jira + Figma signals to
+An operator runs `/qa-validate`; the **workflow** clears **Phase 0**, then hands live tracker (Argus) + Figma signals to
 the **planner**, which returns `reuse / stale / modified / conflicts`. Only the stale set is regenerated —
 each by its **skill**, as a subagent returning an artifact path recorded into the **ledger**. Execution
 captures screenshots + structured dumps; the **Conformance Engine** runs L1–L7 deterministically and L8 on the
@@ -172,12 +172,15 @@ registry framework, **one** finding model — a second is prohibited (ADR-001 re
    **only when the repo root is the open folder**.
 2. **Node.js 20+** (verified on v22.12). `qa-workflow/` is **zero-dependency**; root `package.json` deps are
    for *automation execution*, not the engine.
-3. **Authenticate your MCP connectors** — **Jira (Atlassian)** and **Figma** are declared in
-   [`.mcp.json`](.mcp.json); approve them on first open, then authenticate per user via `/mcp` (or use
-   claude.ai connectors). Without them a run can't fetch the story or read the design. Login OTPs come from
+3. **Authenticate your MCP connectors** — **Figma** is declared in [`.mcp.json`](.mcp.json); approve it on
+   first open, then authenticate per user via `/mcp` (or use the claude.ai connector). Without it a run can't
+   read the design. **The tracker is Argus** (since 27 Dec 2026), reached with your personal API key
+   (`argusApiKey` / `ARGUS_API_KEY`, checked with `npm run tracker -- whoami`), not an MCP; without it a run
+   can't read the story. Jira and Confluence are retired and a project hook blocks every Atlassian tool. Specs
+   live in Argus docs or Google Docs (a Google Doc is read with the Google Drive connector). Login OTPs come from
    the Google Chat `#testing-otp` space via the framework's properties, not an MCP (Slack is retired).
    Full machine setup, Windows and macOS: [SETUP.md](SETUP.md).
-4. **Credentials** for Jira/BrowserStack writes are wired through
+4. **Credentials** for Argus/BrowserStack writes are wired through
    [`automation/config/credentials.js`](automation/config/credentials.js) — **the loader comes first**, so
    nothing already configured is ever asked for. A value that is genuinely missing, or that fails its Phase 0
    verification call, is **asked for in the batch** — never treated as a blocker.
@@ -196,16 +199,18 @@ Expect **128 tests pass, 0 fail** (verified 2026-07-27, Node v22.12 — `node:te
 
 | Your situation | Command | Stops to ask? |
 |---|---|---|
-| Story groomed, **not built yet** | `/qa-shift-left B10-XXXXX` | yes — at the clarification gate |
-| Built, and a baseline **exists** | `/qa-validate B10-XXXXX` | only on a conflict or genuine blocker |
-| Built, **no baseline exists** | `/qa-full B10-XXXXX` | once, at the clarification gate |
+| Story groomed, **not built yet** | `/qa-shift-left BS-31` | yes — at the clarification gate |
+| Built, and a baseline **exists** | `/qa-validate BS-31` | only on a conflict or genuine blocker |
+| Built, **no baseline exists** | `/qa-full BS-31` | once, at the clarification gate |
 
+Pass the **Argus story key** (e.g. `BS-31`; Argus since 27 Dec 2026). A Jira-era story keeps its `B10-<n>`
+folder; its old key is read with `npm run tracker -- history <KEY>`, never from Jira.
 All three write to `D:\breadfast-qa\<TICKET>\` and record into that story's `qa-state.json`. `/qa-validate`
-**does not redo analysis** unless Jira or Figma actually changed.
+**does not redo analysis** unless the story (in Argus) or Figma actually changed.
 
 > 🟣 **`grill-me` is not a fourth entrypoint — it *is* the clarification phase.** W1/W3 invoke it **inline and
 > automatically** at Step 3 and will not proceed until scope is locked, and reconcile re-fires it only when a
-> Jira change is **material** ([§5.5](#55-the-planner-algorithm)). Invoking it directly is for ad-hoc
+> story change is **material** ([§5.5](#55-the-planner-algorithm)). Invoking it directly is for ad-hoc
 > interrogation outside a run.
 
 ## 3.4 The CLI surface
@@ -214,16 +219,17 @@ All three write to `D:\breadfast-qa\<TICKET>\` and record into that story's `qa-
 |---|---|
 | `init <storyDir> <TICKET>` | create the story folder + a `qa-state.json` skeleton |
 | `show <storyDir>` | print the ledger — artifacts, status, generators, fingerprints |
-| `reconcile <storyDir> [--figma-file/--figma-nodes/--figma-version] [--immaterial] [--apply-modified]` | **the planner.** Live Jira JSON on stdin; prints `{ reuse, stale, modified, conflicts, reasons }` |
+| `reconcile <storyDir> [--figma-file/--figma-nodes/--figma-version] [--immaterial] [--apply-modified]` | **the planner.** The live story snapshot (`story-snapshot/1`, from `npm run tracker -- snapshot`) on stdin; a legacy archived Jira issue JSON is still accepted. Prints `{ reuse, stale, modified, conflicts, reasons }` |
 | `record <storyDir> <key> --path <rel> --generator <skill@x.y> [--derive-sources] [--derive-artifacts] [--domains]` | register an artifact with the fingerprints it derives from |
-| `fingerprint-jira` · `fingerprint-figma` · `checksum` | the primitives those two are built on |
+| `fingerprint --snapshot <file>` · `fingerprint-figma` · `checksum` | the primitives those two are built on (`fingerprint-jira` is LEGACY: an archived Jira issue JSON only) |
+| `tracker-link <storyDir> --argus <KEY> [--imported-from <JIRA-KEY>]` · `rebaseline <storyDir> --by --reason` | point a Jira-era `B10-<n>` folder at its Argus item; move its provenance to the tracker once, by an operator |
 | `figma-export --url <figmaUrl> (--story\|--out) [--scale 2] [--page N] [--nodes a:b]` | REST frame export at 2× (**fallback** channel); prints a manifest + `framesHash` |
 | `visual-compare [--in <file>]` | the **deterministic** pipeline over `{expected, actual}`. **No AI** |
 | `visual-evaluate [--in <file>] [--judge claude] [--figma-url <url>]` | full flow: registry-driven expected → L1–L7 → **L8 residual only** with `--judge claude` |
 
 ```bash
-node qa-workflow/bin/qa-cli.js show "B10-XXXXX"        # what state is this story in?
-node qa-workflow/bin/qa-cli.js reconcile "B10-XXXXX"   # what would a re-run actually redo?
+node qa-workflow/bin/qa-cli.js show "BS-31"        # what state is this story in?
+node qa-workflow/bin/qa-cli.js reconcile "BS-31"   # what would a re-run actually redo?
 ```
 
 ---
@@ -245,13 +251,13 @@ node qa-workflow/bin/qa-cli.js reconcile "B10-XXXXX"   # what would a re-run act
 
 ## 4.2 Workflow 1 — Shift Left (pre-development)
 
-**File:** [`qa-shift-left.md`](qa-workflow/workflows/qa-shift-left.md) · **Run:** `/qa-shift-left B10-XXXXX`
+**File:** [`qa-shift-left.md`](qa-workflow/workflows/qa-shift-left.md) · **Run:** `/qa-shift-left BS-31`
 
 | | |
 |---|---|
 | **Purpose** | validate the story *before* implementation; produce the **reusable analysis baseline**; move ambiguity discovery to grooming time |
 | **Inputs** | `ticket` (required) · `figmaUrl` (optional override, else from **this** ticket) · `appUrl` |
-| **Outputs** | the five baseline artifacts + the HLS checklist **published to Jira** |
+| **Outputs** | the five baseline artifacts + the HLS checklist **published to Argus** (since 27 Dec 2026) |
 | **Artifacts** | `requirements` · `figma-analysis` · `clarifications` · `impact` · `hls` |
 | **When to use** | story is groomed and not built (or is being built) |
 | **Stopping point** | **Step 3, the clarification gate** — may STOP and ask; must not proceed until scope is locked. The only planned stop |
@@ -265,19 +271,22 @@ flowchart LR
     S1 --> G{"3 · Clarification<br/>⛔ GATE — may STOP"}
     S2 --> G
     G --> S4["4 · impact-analysis<br/><b>impact</b>"]
-    S4 --> S5["5 · test-design (HLS ≤ 20)<br/><b>hls</b> + Jira checklist"]
+    S4 --> S5["5 · test-design (HLS ≤ 20)<br/><b>hls</b> + Argus checklist"]
 ```
 
 - **HLS cap = 20.** Consolidate and prioritise the highest-risk coverage; do not pad.
-- **HLS is a separate checklist — never edit the original AC.** The "Acceptance criteria" checklist is a Jira
-  **plugin** field and is *not API-writable*: publish via a paste block or comment.
+- **HLS is a separate checklist — never edit the original AC.** Publish it as a native Argus checklist titled
+  `HLS || <Story Name>`, one item per scenario, read back after writing:
+  `npm run post-hls -- --story <KEY> --file <hls.md> --dry`, then without `--dry` (`--replace` to replace an
+  earlier HLS checklist). The post holds the HLS and nothing else. *(Jira era: the "Acceptance criteria"
+  checklist was a Jira plugin field and not API-writable, so the HLS went up as a comment.)*
 - **Figma file keys are per-story** — derive from *this* ticket's URL; reusing another story's key is a classic
   false-finding generator. **Enumerate the whole canvas cluster** when capturing frames, since a name-search
   under-reports and partial design evidence breeds confident false findings.
 
 ## 4.3 Workflow 2 — Post-Development Validation
 
-**File:** [`qa-implementation-validation.md`](qa-workflow/workflows/qa-implementation-validation.md) · **Run:** `/qa-validate B10-XXXXX`
+**File:** [`qa-implementation-validation.md`](qa-workflow/workflows/qa-implementation-validation.md) · **Run:** `/qa-validate BS-31`
 
 | | |
 |---|---|
@@ -287,12 +296,14 @@ flowchart LR
 | **When to use** | implementation delivered **and** a baseline exists |
 | **Discipline** | after Reconcile, runs **end-to-end without stopping** — pause only for a genuine blocker (unknown OTP/BCID, a required backend status change, content not found) or a conflict |
 
-**Step 0 · Reconcile is the whole point.** Fetch live signals (Jira via MCP; Figma `lastModified`/`version`
-via one cheap `depth=1` call — metadata only), then plan:
+**Step 0 · Reconcile is the whole point.** Fetch live signals (the story from Argus as a snapshot; Figma
+`lastModified`/`version` via one cheap `depth=1` call — metadata only), then plan:
 
 ```bash
-echo '<current-jira-issue-json>' | node qa-workflow/bin/qa-cli.js reconcile "<storyDir>" \
-     --figma-file <key> --figma-nodes <ids> --figma-version <v> [--immaterial]
+npm run tracker -- snapshot <KEY> --out "<storyDir>/requirements-analysis/story-snapshot.json"
+node qa-workflow/bin/qa-cli.js reconcile "<storyDir>" \
+     --figma-file <key> --figma-nodes <ids> --figma-version <v> [--immaterial] \
+     < "<storyDir>/requirements-analysis/story-snapshot.json"
 ```
 
 > 🟣 **The trap worth memorising.** If the Figma metadata call **429s** (Starter-plan quota), the Figma
@@ -323,7 +334,7 @@ echo '<current-jira-issue-json>' | node qa-workflow/bin/qa-cli.js reconcile "<st
 
 ## 4.4 Workflow 3 — Full QA Process
 
-**File:** [`qa-full.md`](qa-workflow/workflows/qa-full.md) · **Run:** `/qa-full B10-XXXXX`
+**File:** [`qa-full.md`](qa-workflow/workflows/qa-full.md) · **Run:** `/qa-full BS-31`
 
 The original end-to-end process expressed as **W1 → handoff → W2**. A **composition, not a third
 methodology**: it owns no phase logic, and its only structural difference is replacing W2's Reconcile with a
@@ -341,8 +352,8 @@ run **contract-indistinguishable** from a W1+W2 pair, so a later `/qa-validate` 
 ```mermaid
 %%{init:{'theme':'base','themeVariables':{'primaryColor':'#FBEAF5','primaryTextColor':'#3B0030','primaryBorderColor':'#AA0082','lineColor':'#AA0082','secondaryColor':'#F6D6EA'}}}%%
 flowchart TD
-    ST["📋 <b>Story</b> — Jira ticket, AC, comments, Figma"] --> PLAN["🧭 <b>Planning</b> — Phase 0 prerequisites<br/>+ planner decides what must run"]
-    PLAN --> SL["🌱 <b>Shift Left</b> — W1<br/>requirements · figma · clarifications · impact · HLS→Jira"]
+    ST["📋 <b>Story</b> — Argus story, AC, comments, Figma"] --> PLAN["🧭 <b>Planning</b> — Phase 0 prerequisites<br/>+ planner decides what must run"]
+    PLAN --> SL["🌱 <b>Shift Left</b> — W1<br/>requirements · figma · clarifications · impact · HLS→Argus"]
     SL --> DEV["👷 <b>Development</b> — engineering builds it<br/>(the QA baseline already exists, and is reusable)"]
     DEV --> VAL["🔬 <b>Validation</b> — W2<br/>reconcile → cases → BrowserStack → automation<br/>→ execution → conformance → residual AI"]
     VAL --> REP["📊 <b>Reporting</b> — findings · health · defects · QA Summary"]
@@ -386,12 +397,12 @@ to QA analysis.
 
 | Source | Cheap signal | Content fingerprint |
 |---|---|---|
-| **Jira** | issue `updated` | `sha256(normalize(summary + description + AC + comments[]))`; `fieldsHashed` records which fields fed it |
+| **Tracker** (Argus since 27 Dec 2026) | the story snapshot's `updated` | `sha256(normalize(title + description + AC sources + comments[]))` over `story-snapshot/1`; `fieldsHashed` records which fields fed it. Stored as `sources.tracker`; a Jira-era state keeps its legacy `sources.jira` until an operator runs `rebaseline` |
 | **Figma** | one `depth=1` call → `lastModified` + `version` | `framesHash` = sha256 over the exported frame PNGs |
 | **Domain** | domain skill `version:` | sha256 of the domain skill content |
 | **Artifact** | — | `checksum` = sha256 of the file |
 
-**Jira normalization** trims, collapses whitespace, strips volatile markup and sorts comments by id, so a
+**Story normalization** (the same function as in the Jira era) trims, collapses whitespace, strips volatile markup and sorts comments by id, so a
 cosmetic re-render never looks like a change. **Prefer `framesHash` over Figma `version`:** `version`
 increments on *any* edit anywhere in the file, so a version-only comparison regenerates `figma-analysis` even
 when the compared frames are untouched. Use `lastModified`/`version` as the cheap first pass; when they
@@ -402,8 +413,8 @@ differ, re-export and compare `framesHash` to **confirm** before regenerating.
 ```mermaid
 %%{init:{'theme':'base','themeVariables':{'primaryColor':'#FBEAF5','primaryTextColor':'#3B0030','primaryBorderColor':'#AA0082','lineColor':'#AA0082','secondaryColor':'#F6D6EA'}}}%%
 flowchart LR
-    JIRA(["🎫 sources.jira"]) --> REQ["requirements"]
-    JIRA --> CLR["clarifications"]
+    TRK(["🎫 sources.tracker"]) --> REQ["requirements"]
+    TRK --> CLR["clarifications"]
     FIG(["🎨 sources.figma"]) --> FA["figma-analysis"]
     REQ --> IMP["impact"]
     FA --> IMP
@@ -424,7 +435,7 @@ flowchart LR
 ```
 
 One edge is deliberately **not** a cascade edge: `requirements` and `figma-analysis` are *context* for
-`clarifications`, not triggers. Its only staleness trigger is a **material** Jira change — so regenerating
+`clarifications`, not triggers. Its only staleness trigger is a **material** story change — so regenerating
 requirements doesn't needlessly re-open the interactive clarification gate.
 
 ## 5.5 The planner algorithm
@@ -432,7 +443,7 @@ requirements doesn't needlessly re-open the interactive clarification gate.
 ```mermaid
 %%{init:{'theme':'base','themeVariables':{'primaryColor':'#FBEAF5','primaryTextColor':'#3B0030','primaryBorderColor':'#AA0082','lineColor':'#AA0082','secondaryColor':'#F6D6EA'}}}%%
 flowchart TD
-    L["Load qa-state.json<br/>(absent ⇒ everything missing)"] --> S["Fetch live signals<br/>jira · figma · domain versions"]
+    L["Load qa-state.json<br/>(absent ⇒ everything missing)"] --> S["Fetch live signals<br/>tracker · figma · domain versions"]
     S --> H{"checksum drifted<br/>with NO source change?"}
     H -->|yes| MOD["status = <b>modified</b><br/>re-baseline · <b>reuse the file</b><br/>(human edits win)"]
     H -->|no| R["Apply staleness rules (a)–(e)"]
@@ -450,12 +461,12 @@ flowchart TD
 | Rule | Trigger | Plain English |
 |---|---|---|
 | **(a)** | missing, status ∈ {`missing`,`partial`,`stale`}, or file absent | it isn't there / isn't finished |
-| **(b)** | a source in its `derivedFrom` changed | Jira changed / Figma changed |
+| **(b)** | a source in its `derivedFrom` changed | the story (Argus) changed / Figma changed |
 | **(c)** | an upstream artifact is stale | **transitive cascade** |
 | **(d)** | generator `version` > stored version | methodology refined (the `lock` seam) |
 | **(e)** | a consumed domain's fingerprint changed | business rules changed |
 
-Otherwise it's **reused**. **Materiality gate (clarifications only):** any Jira change marks `clarifications`
+Otherwise it's **reused**. **Materiality gate (clarifications only):** any story change marks `clarifications`
 *candidate-stale*; a lightweight diff-classification then decides **regenerate** (new/changed requirements)
 vs **carry forward** (a typo) — keeping the interactive grill-me gate from firing on cosmetic edits.
 `--immaterial` forces carry-forward.
@@ -782,7 +793,7 @@ flowchart TD
     SKP --> CAPP["<b>Capability plugins</b><br/>visual · accessibility · api · performance · localization · requirement"]
     CAPP --> COREP["<b>@breadfast/plugin-core (lib/)</b><br/>pipeline · resolver · registry · evidence<br/>findings+health · ai-gate · reporting · freshness · artifacts"]
     COREP --> PORTP["<b>Ports</b> — CapturePort · ComparatorPort<br/>ExpectedModelProvider · BaselineStore · Judge"]
-    PORTP -. implemented by .-> ADPT["<b>Adapters</b><br/>Jira · Figma · BrowserStack · Playwright/Appium<br/>pixelmatch · OCR · AI-Judge providers · renderers"]
+    PORTP -. implemented by .-> ADPT["<b>Adapters</b><br/>Argus tracker · Figma · BrowserStack · Playwright/Appium<br/>pixelmatch · OCR · AI-Judge providers · renderers"]
     SKP --> DOMP["<b>Domain knowledge skills</b> — card · payment · marketing"]
 ```
 
@@ -790,7 +801,7 @@ flowchart TD
 |---|---|---|
 | **Capability plugins** | a declared triple, dropped in with no core change | `ConformanceCapability` + `capabilities/visual/` |
 | **Workflow plugins** | centrally-authored, composable workflows | the three workflows + `composes:` in `domains.yaml` |
-| **BrowserStack / Jira / Figma adapters** | pluggable test-management, tracker, and expected-model transports, one port each | `browserstack-mgmt` + API v2 client · Atlassian MCP behind the skill boundary · the three Figma channels |
+| **BrowserStack / tracker / Figma adapters** | pluggable test-management, tracker, and expected-model transports, one port each | `browserstack-mgmt` + API v2 client · the tracker contract over the Argus REST adapter ([`automation/tracker/`](automation/tracker/README.md), [`automation/argus/`](automation/argus/README.md); Argus since 27 Dec 2026, Jira retired) · the three Figma channels |
 | **AI Judge providers** · **custom validators** · **reporting plugins** | swappable residual transports · team-authored stages · per-capability renderers over one finding/health model | the **injected `judge`** · `Validator` · `renderer` + `computeHealth`/`detectPatterns` |
 
 ## 9.3 Why today's architecture enables this **without a redesign**
@@ -832,8 +843,8 @@ real story folder and its `qa-state.json` → the `SKILL.md` of the phase you're
 
 ## 10.2 Your first week
 
-**Day 1:** repo root open in Claude Code with `/qa-shift-left` resolving · MCP connectors authenticated for
-**your** user · `node --test qa-workflow/**/*.test.js` → **128 pass** · `qa-cli show`/`reconcile` on a real
+**Day 1:** repo root open in Claude Code with `/qa-shift-left` resolving · Figma connector authenticated and
+`npm run tracker -- whoami` accepting **your** Argus key · `node --test qa-workflow/**/*.test.js` → **128 pass** · `qa-cli show`/`reconcile` on a real
 story, explaining every `reason`.
 
 **Week 1:** run `/qa-shift-left` and watch the clarification gate stop the run · inspect the five baseline
@@ -867,7 +878,7 @@ Card, Pay and Marketing surfaces, and the migration target for the Breadfast QA 
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `/qa-shift-left` not found | repo root isn't the open folder | open the **repo root** so `.claude/skills/` is discovered |
-| "can't fetch story / design" | MCP connectors not authenticated for **your** user | authorize Jira / Figma via `/mcp` or claude.ai settings |
+| "can't fetch story / design" | Argus key missing or rejected, or the Figma connector not authenticated for **your** user | `npm run tracker -- whoami`, then set `argusApiKey` / `ARGUS_API_KEY`; authorize Figma via `/mcp` or claude.ai settings |
 | "can't read OTP" | the framework's `config_testing.properties` is missing (it's gitignored) | copy the team's config files in — [SETUP.md](SETUP.md) §6 |
 | Reconcile reports a **conflict** | you edited an artifact **and** its source changed | choose: regenerate (lose edits) · keep edits (accept staleness) · merge |
 | Says `reuse`, but analysis is clearly stale | the Figma metadata call **429'd** and stored fingerprints were passed as live | read `version` via the browser session, or treat `figma-analysis` as candidate-stale and re-capture |

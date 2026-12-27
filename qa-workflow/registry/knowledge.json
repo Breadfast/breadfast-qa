@@ -65,7 +65,7 @@
         "\\bMDP\\b",
         "(?i)cashback",
         "MID[- ]exclusion",
-        "\\bB10-[0-9]{5}\\b",
+        "\\b(?:B10|BS|CA|CMS|MA|PI|PS|RMS)-[0-9]+\\b",
         "Breadfast Card",
         "\\b48895703\\b",
         "\\bPR-5\\b"

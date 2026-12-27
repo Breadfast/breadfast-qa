@@ -36,12 +36,16 @@ metadata:
 1. Read the baseline artifacts.
 2. Generate **≤ 20** high-level scenarios (happy/negative/edge/state/validation/nav/permissions/localization/error/regression). Consolidate; do not pad. Honor any per-story `maxHls` override.
 3. Write `hls/hls.md` in the canonical `HLS || <Story Name>` format.
-4. **Publish to Jira as a separate checklist** (Atlassian MCP) — never modify the original AC.
-   **The comment carries the HLS block and nothing else** (operator instruction 2026-08-10): no open
+4. **Publish to Argus as a separate checklist on the story** (Argus since 27 Dec 2026) — never modify the original AC:
+   `npm run post-hls -- --story <KEY> --file "<storyDir>/hls/hls.md" --dry`, then the same without `--dry`
+   (`--replace` to replace an HLS checklist already on the story). It posts a native checklist titled
+   `HLS || <Story Name>`, one item per scenario, and reads it back.
+   **The post carries the HLS block and nothing else** (operator instruction 2026-08-10): no open
    questions, no clarification summary, no analysis or risk notes, no planning asides. Questions stay in
    `clarification/clarifications.md`; coverage gaps stay in `testcases/coverage-notes.md`. A question is
    published **only** when the operator says it needs the Product Owner — then as a **separate** comment
-   containing just those questions. Questions the operator already answered are internal, never posted.
+   containing just those questions (`npm run tracker -- comment <KEY> --file <body.md> --dry`, then live).
+   Questions the operator already answered are internal, never posted.
 ### Recording
 ```
 node qa-workflow/bin/qa-cli.js record "<storyDir>" hls \

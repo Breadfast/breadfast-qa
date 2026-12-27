@@ -8,7 +8,7 @@ metadata:
   workflow: [qa-shift-left, qa-implementation-validation, qa-full]
   runsAs: inline
   consumes:
-    sources: [jira]
+    sources: [tracker]
     artifacts: []
     domains: []
   produces:
@@ -70,10 +70,13 @@ added before running the workflow — even when the team or the credentials are 
    `bug-filing`, `mobile`, `automation`). `blocking` holds only what makes the scripts impossible to run
    (old Node, no Git, an incomplete clone, the wrong folder open): tell the user the fix; nothing else stops
    a run. It never prints a credential value, and neither do you.
-2. **Check the connections the story needs**, with one cheap call each: Atlassian (e.g. the current-user
-   lookup) always; Figma (`whoami`) when the story has a design. If a server is missing or "requires
-   authentication", that is a step **only the user can do**: tell them to run `/mcp`, pick the server and
-   **Authenticate** in the browser, then continue.
+2. **Check the connections the story needs**, with one cheap call each: Argus (`npm run tracker -- whoami`)
+   always — the tracker since 27 Dec 2026; it passes only when Argus reports the key as authenticated, because
+   `/me` answers `200` even for a bad key. Figma (`whoami`) when the story has a design. A missing or rejected
+   Argus key is a `credential` item (below), never typed into the chat. If the Figma server is missing or
+   "requires authentication", that is a step **only the user can do**: tell them to run `/mcp`, pick the
+   server and **Authenticate** in the browser, then continue. There is no Atlassian connection to check: Jira
+   and Confluence are retired and a project hook blocks every Atlassian tool.
 3. **Pick what this run will reach.** Every `ask` item whose `fix.when` this run reaches: `start` always;
    `import` for shift-left / full; `bug-filing` for validate / full; `mobile` for a mobile story; `automation`
    when automation is in scope. Under `/qa-setup`, take **all** of them.
@@ -83,8 +86,8 @@ added before running the workflow — even when the team or the credentials are 
 
    | `fix.type` | What to do |
    |---|---|
-   | `team` | Ask which team, offering `fix.available` plus "a new team". Write `team: '<id>'` into `automation/config/credentials.local.js` (create it from the template first if it is missing). A new team (any squad): `node qa-workflow/bin/qa-cli.js team-init <id> --name "<Squad>" --surfaces …` — the org-wide values (Jira `B10`, bug type `10084`) are pre-filled — then continue with `team-values` for whatever is still TODO, and `team-context` (onboarding) |
-   | `team-values` | Ask for each field in `fix.fields` (non-secret; `teams/_template.json` says where each comes from) and write them into `teams/<team>.json`. Tell the user to **commit that file** so their teammates get it |
+   | `team` | Ask which team, offering `fix.available` plus "a new team". Write `team: '<id>'` into `automation/config/credentials.local.js` (create it from the template first if it is missing). A new team (any squad): `node qa-workflow/bin/qa-cli.js team-init <id> --name "<Squad>" --surfaces … --tracker-projects …` (plus `--story-projects`, `--web-tracker-components`, `--mobile-tracker-components`, `--live-prd` when known — the Argus `tracker` block, [teams/README.md](../../../teams/README.md) *The `tracker` block*), then continue with `team-values` for whatever is still TODO, and `team-context` (onboarding) |
+   | `team-values` | Ask for each field in `fix.fields` (non-secret; `teams/_template.json` says where each comes from) and write them into `teams/<team>.json`. **Skip any `jira.*` field**: that block is legacy (Jira retired 27 Dec 2026) and nothing writes to Jira. Tell the user to **commit that file** so their teammates get it |
    | `credential`, `secret: false` | Ask for the value (an email, a username) and write it under `fix.key` in `credentials.local.js` |
    | `credential`, `secret: true` | **Do not ask the user to paste a token or password into the chat** — chat history keeps it. Create the file if needed, then tell them the exact key (`fix.key`), where to get the value (`fix.where`), and to paste it into `automation/config/credentials.local.js` themselves and reply when done. If they paste it into the chat anyway, write it into the file and never repeat it back |
    | `command` | Ask once ("install now?"), then run `fix.run` (`npm install`, `npm run playwright:install`, the template copy) |
@@ -104,9 +107,10 @@ added before running the workflow — even when the team or the credentials are 
    ask for that one item (re-run the doctor to confirm). Skipped again → that step alone is **deferred with the
    operator's name** (`qa-cli.js defer <storyDir> <phase> --by "<operator>" --reason "<item> not provided"`) and
    the run moves on to the next step that does not need it. Report it as *"waiting for <item>"*, never as
-   *"blocked"*. Examples: no BrowserStack token → the cases stay approved on disk and the import waits; no Jira
-   token → defects are written to `defects/defects.md` and filed later; no Java framework → manual execution
-   still runs and automation waits.
+   *"blocked"*. Examples: no BrowserStack token → the cases stay approved on disk and the import waits; no Argus
+   API key → defects are written to `defects/defects.md` and filed later (the story read needs the key too, so
+   ask for it again before story analysis); no Java framework → manual execution still runs and automation
+   waits.
 7. **No team selected and the user skips the question** → read core knowledge only (no domain, no team
    context), and ask again before the first step that needs team values (`import`, `bug-filing`).
 
@@ -119,13 +123,13 @@ Walk these categories and, for each, state **needed / have / how verified**:
 |---|---|
 | **Team knowledge** | `node qa-workflow/bin/qa-cli.js knowledge --team <team>` — the ONLY product knowledge this run may read (core + the team's domains + `teams/<team>/context.md`). If the story needs another team's domain (e.g. it touches a surface that team owns), ask the operator and record `qa-cli.js cross-domain`; never read it silently |
 | **Source access** | Map the story's components / AC nouns / API paths onto `teams/<team>/repos.json → components`. For each mapped repo that is not granted (`qa-cli.js repos`), ask in this batch: *"this story changes X — may I read `<repo>` (read-only)?"*. Declined → a stated limitation, never a block. Granted → [`repo-discovery`](../repo-discovery/SKILL.md) during story analysis |
-| **Team profile (check FIRST)** | Which QA team runs this story, and is its `teams/<team>.json` complete? Selected via `team` in `automation/config/credentials.local.js` or `QA_TEAM`. It supplies the Jira project, bug issue type, squad + components per surface, and BrowserStack project + suite folder. **No team's values are ever a default** — if none is selected, ask which team; if fields still read `TODO`, ask for them in the same batch, write them into the team file, and tell the operator to commit it. `npm run doctor` lists what is missing ([teams/README.md](../../../teams/README.md)) |
-| **Access** | App/portal URL, username + password, API tokens (Jira, Figma, BrowserStack **Test Management**), DB/API read permission |
-| **Destinations** | BrowserStack project (from the team profile) + this story's **folder** id, Jira parent key (must be in the team's Jira project), report output path |
+| **Team profile (check FIRST)** | Which QA team runs this story, and is its `teams/<team>.json` complete? Selected via `team` in `automation/config/credentials.local.js` or `QA_TEAM`. It supplies the `tracker` block — the Argus project(s) and the write allowlist (D11), bug component labels per surface, the live-bugs PRD — and BrowserStack project + suite folder (Argus since 27 Dec 2026; the `jira` block is legacy). **No team's values are ever a default** — if none is selected, ask which team; if fields still read `TODO`, ask for them in the same batch, write them into the team file, and tell the operator to commit it. `npm run doctor` lists what is missing ([teams/README.md](../../../teams/README.md)) |
+| **Access** | App/portal URL, username + password, API keys/tokens (Argus, Figma, BrowserStack **Test Management**), DB/API read permission; for a spec in a Google Doc, Google Drive connector access to that doc |
+| **Destinations** | BrowserStack project (from the team profile) + this story's **folder** id, the Argus parent story key (its project must be in the team's write allowlist — `tracker.projects` + `tracker.storyProjects`, D11 — unless the operator names another project explicitly), report output path |
 | **Targets** | Mobile app IDs (iOS + Android), build/version under test, device/OS matrix |
 | **Test data** | Records the ACs reference **by name** (e.g. a record an AC names, such as a specific catalogue item), seeded lists, a disposable/unique-name strategy, a cleanup path |
 | **Backend state** | Migrations run? Feature flags on? Account in the required status? |
-| **Design** | Figma file key + node ids for **this** story; is the Jira design link alive? |
+| **Design** | Figma file key + node ids for **this** story; is the design link in the Argus story (or its PRD/spec) alive? |
 | **Locale/platform scope** | Does the surface under test even support the default locales? Read the team context's *Surfaces & locale support* first; settle anything it does not answer with one authenticated look at the app (an admin portal with **no Arabic UI** — lesson `card/L-01` — is a scope fact worth settling at minute one), then `qa-cli.js init <storyDir> <TICKET> --surfaces …` |
 | **Automation framework** | The Breadfast Java framework (org standard) location resolves (`QA_FRAMEWORK_PATH` → `automation/config/framework.js`, which also tries the sibling `../projects` and `~/projects`; verified by its `pom.xml`) — if not, **ask for the path**; plus any one-time wiring the story's automation needs (e.g. the story-class `TypeName` checkstyle suppression — [automation-generation.md](../../../docs/ai/automation/automation-generation.md) §2, §5) |
 
@@ -150,7 +154,7 @@ Walk these categories and, for each, state **needed / have / how verified**:
 # Prerequisites — <TICKET>
 | # | Prerequisite | Status | How verified / What's needed |
 |---|---|---|---|
-| 0 | Environment readiness | ✅ have | `node scripts/doctor.mjs --json` → `ready: true`; team `payment`, no TODO; Atlassian + Figma MCP answered |
+| 0 | Environment readiness | ✅ have | `node scripts/doctor.mjs --json` → `ready: true`; team `payment`, no TODO; `npm run tracker -- whoami` accepted the Argus key; Figma MCP answered |
 | 1 | Admin Portal URL + creds | ✅ have | GET /#/dashboard authenticated as `agent` |
 | 2 | BrowserStack TM token | ✅ have | GET /api/v2/projects → 200 |
 | 3 | BrowserStack destination folder | ❓ ASK | operator must name the project + folder |

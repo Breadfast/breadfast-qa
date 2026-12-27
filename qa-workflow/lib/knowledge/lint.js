@@ -7,7 +7,8 @@
  *   - a `verifiedAt: YYYY-MM-DD · verifiedBy: <name>` line
  *   - every required section present (Product … Open questions / unknowns)
  *   - every fact bullet outside "Open questions" ends with exactly one confidence tag:
- *       [confirmed: <src>; <date>]   src = repo:<id>@<sha>:<path>[:<line>] | doc:<url-or-path> | jira:<KEY>
+ *       [confirmed: <src>; <date>]   src = repo:<id>@<sha>:<path>[:<line>] | doc:<url-or-path>
+ *                                          | argus:<KEY> | prd:<n> | jira:<KEY> (Jira-era, still valid)
  *       [inferred: <evidence>; <date>]
  *       [tester: <name>; <date>]
  *       [unknown]                    (then "Open questions / unknowns" must not be empty)
@@ -32,7 +33,9 @@ const SECTIONS = [
 const OPEN = 'Open questions / unknowns';
 const DATE = '\\d{4}-\\d{2}-\\d{2}';
 const TAG = new RegExp(String.raw`\[(confirmed|inferred|tester|unknown|outdated)(?::\s*([^\];]+?))?(?:;\s*(${DATE}))?\]\s*$`);
-const SRC = /^(repo:[a-z0-9][a-z0-9._-]*@[0-9a-f]{7,40}:[^\s:]+(:\d+)?|doc:\S+|jira:[A-Z][A-Z0-9]+-\d+)$/;
+// argus:<KEY> is an Argus item (BS-31), prd:<n> an Argus PRD by its numeric id. jira:<KEY> stays valid: facts
+// confirmed against Jira before it was retired (27 Dec 2026) keep their source.
+const SRC = /^(repo:[a-z0-9][a-z0-9._-]*@[0-9a-f]{7,40}:[^\s:]+(:\d+)?|doc:\S+|jira:[A-Z][A-Z0-9]+-\d+|argus:[A-Z][A-Z0-9]{0,9}-[0-9]+|prd:[0-9]+)$/;
 const ROLES = ['backend', 'web', 'android', 'ios', 'shared', 'contracts', 'db', 'other'];
 
 function compileMarker(src) {
@@ -57,7 +60,7 @@ function checkTag(kind, arg, date) {
   if (kind === 'unknown') return arg || date ? '[unknown] takes no source or date' : null;
   if (!date) return `[${kind}: …] needs a date (YYYY-MM-DD)`;
   if (!arg || !arg.trim()) return `[${kind}] needs ${kind === 'tester' ? 'a name' : kind === 'confirmed' ? 'a source' : 'its evidence'}`;
-  if (kind === 'confirmed' && !SRC.test(arg.trim())) return `[confirmed] source must be repo:<id>@<sha>:<path>[:line], doc:<url-or-path> or jira:<KEY> (got "${arg.trim()}")`;
+  if (kind === 'confirmed' && !SRC.test(arg.trim())) return `[confirmed] source must be repo:<id>@<sha>:<path>[:line], doc:<url-or-path>, argus:<KEY>, prd:<n> or jira:<KEY> (got "${arg.trim()}")`;
   return null;
 }
 

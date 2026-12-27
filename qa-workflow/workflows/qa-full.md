@@ -34,7 +34,7 @@ inputs: { ticket: required, figmaUrl: optional-override, appUrl: optional, mobil
 
 | Situation | Run |
 |---|---|
-| Story is groomed / pre-implementation; you want the reusable baseline + HLS in Jira now | **`qa-shift-left`** (W1) |
+| Story is groomed / pre-implementation; you want the reusable baseline + HLS in Argus now | **`qa-shift-left`** (W1) |
 | Implementation delivered and a shift-left baseline already exists | **`qa-validate`** (W2) — reconciles, reuses, validates |
 | Implementation delivered and **no baseline exists** (or it predates the split), and you want one uninterrupted pass | **`qa-full`** (W3) ⟵ this file |
 
@@ -43,8 +43,10 @@ byte-for-byte contract-compatible with a `qa-shift-left` + `qa-validate` pair, s
 re-run reconciles them identically.
 
 ## Inputs
-- `ticket` (required) — Jira key, e.g. `B10-XXXXX`.
-- `figmaUrl` (optional) — override; otherwise take **this story's** Figma link from the ticket.
+- `ticket` (required) — Argus story key (e.g. `BS-<n>`). A Jira-era key (`B10-<n>`) is resolved with
+  `npm run tracker -- history <KEY>` (local-first, never contacts Jira); its folder keeps the B10 name and is
+  linked with `qa-cli.js tracker-link` (see [`qa-shift-left.md`](qa-shift-left.md) *Inputs*).
+- `figmaUrl` (optional) — override; otherwise take **this story's** Figma link from the story (story snapshot).
 - `appUrl` (web) / `mobileAppIds` (iOS + Android BrowserStack app IDs) — needed by Phase B execution;
   ask for them **at Step 6**, not at the start, so Phase A is never blocked on them.
 - Story folder: `D:\breadfast-qa\<ticket>\` (create if missing).
@@ -74,7 +76,8 @@ node qa-workflow/bin/qa-cli.js branch-check "<storyDir>" <TICKET>
 ```
 Asserts **both** repos — the companion (`D:\breadfast-qa`) and the Java framework (resolved via
 `automation/config/framework.js`) — are on this story's branch
-`<year>/sprintQ<n>.<n>/<ticket>-<slug>`. Exit 1 otherwise. If it fails, create the branch in **each**
+`<year>/sprintQ<n>.<n>/<ticket>-<slug>`, the key in lowercase (D1: `2026/sprintQ4.10/bs-<n>-<slug>`; a Jira-era
+story keeps its `b10-<n>-<slug>` branch). Exit 1 otherwise. If it fails, create the branch in **each**
 repo before continuing.
 
 *Why this is a gate and not a note (added 2026-07-29):* the framework's git hooks validate the branch
@@ -95,7 +98,7 @@ Execute [`qa-shift-left.md`](qa-shift-left.md) **Steps 0–9 exactly as written*
 | 3 · Clarification ⟵ **GATE, may STOP** | `grill-me` (inline, interactive) | `clarifications` |
 | 4 · Impact Analysis | `impact-analysis` (subagent) | `impact` |
 | 5 · Exploratory Analysis ⟵ **conditional** | `exploratory-testing` (inline, Mode A) | `exploratory-notes` |
-| 6 · HLS (+ publish checklist to Jira) | `test-design` (subagent, Phase A) | `hls` |
+| 6 · HLS (+ publish checklist to Argus, `npm run post-hls`) | `test-design` (subagent, Phase A) | `hls` |
 | 7 · Test Case Generation | `test-design` (subagent, Phase B) | `testcases` |
 | 8 · Test Case Review ⟵ **GATE, WILL STOP for approval** | `testcase-review` (subagent → inline stop) + `automation/gen_testcase_review_page.js --story "<storyDir>"` | `testcase-review` |
 | 9 · BrowserStack Import (approved cases only) | `browserstack-mgmt` (inline, Mode A) | `browserstack-import` |
@@ -126,13 +129,15 @@ node qa-workflow/bin/qa-cli.js complete-check "<storyDir>" --profile shift-left
 W2 Step 0 exists to reuse a baseline produced in an **earlier session**. Here the baseline was produced
 minutes ago, so the same machinery runs as an **assertion**, not a reuse plan:
 
-1. Re-fetch current signals: Jira issue (Atlassian MCP) + Figma `lastModified`/`version` (REST, `depth=1`
-   — metadata only). On a `429` the Figma signal is **unknown, not unchanged** — handle per
+1. Re-fetch current signals: the story snapshot (`npm run tracker -- snapshot <KEY> --out
+   "<storyDir>/requirements-analysis/story-snapshot.json"`; Argus since 27 Dec 2026) + Figma
+   `lastModified`/`version` (REST, `depth=1` — metadata only). On a `429` the Figma signal is **unknown, not unchanged** — handle per
    [`qa-implementation-validation.md`](qa-implementation-validation.md) §0.1, never by passing stored
    fingerprints as live.
 2. ```
-   echo '<current-jira-issue-json>' | node qa-workflow/bin/qa-cli.js reconcile "<storyDir>" \
-        --figma-file <key> --figma-nodes <ids> --figma-version <v>
+   node qa-workflow/bin/qa-cli.js reconcile "<storyDir>" \
+        --figma-file <key> --figma-nodes <ids> --figma-version <v> \
+        < "<storyDir>/requirements-analysis/story-snapshot.json"      # the story snapshot on stdin
    ```
 3. **Expected result: all eight baseline keys in `reuse`** (nine with `exploratory-notes`),
    **`stale`/`conflicts` empty.** Proceed.
@@ -157,7 +162,7 @@ as written** — skipping only its Step 0 (satisfied by Step 6 above):
 | 2 | `test-design` Phase C (subagent) — **only if the approved suite must change** | `testcase-reconciliation` (+ re-record `testcases`) |
 | 3 | `testcase-review` over the deltas ⟵ **GATE, stops for re-approval** — only if 2 ran | `testcase-review` (re-recorded) |
 | 4 | `browserstack-mgmt` (inline, Mode B — **sync**, by `TC-xxxx` id) — only if 2 ran | `browserstack-import` (re-recorded) |
-| **5** | **Manual execution of the approved suite** ⟵ **BEFORE automation** (operator instruction 2026-08-20, standing). Per-case verdict + evidence. Includes the cases excluded from automation. **Then record it as its own BrowserStack run** (`automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json`, real statuses, all pages read back). | — (`execution-reports/manual-execution.md`; folded into `execution` at 7) |
+| **5** | **Manual execution of the approved suite** ⟵ **BEFORE automation** (operator instruction 2026-08-20, standing). Per-case verdict + evidence. Includes the cases excluded from automation. **Then record it as its own BrowserStack run** (`automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json`, real statuses, all pages read back; Argus bug keys stay out of `issues` until open item A8 is checked — see [`qa-implementation-validation.md`](qa-implementation-validation.md) phase 5). | — (`execution-reports/manual-execution.md`; folded into `execution` at 7) |
 | 6 | `automation-gen` (subagent) — automates **only the operator-selected** cases | `automation` |
 | 6b | `framework-conformance` (subagent) — gate, runs before 6 is recorded | — (`automation/conformance-review.md`) |
 | 7 | Automated execution — mobile 4 combos (iOS/Android × en/US + ar/EG); web-admin 1 combo (EN) | `execution` (manual + automated) |

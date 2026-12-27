@@ -24,6 +24,15 @@ const DEFAULT_LABELS = ['ai-created', 'qa-found'];
 const DEFAULT_ENVIRONMENT = 'Egypt';
 /** Any Jira issue key: PROJECT-123. */
 const ANY_ISSUE_KEY = /[A-Z][A-Z0-9]+-\d+/;
+/**
+ * The tracker keys the workflow recognises in folder names, file names and free text (D1 naming,
+ * 27 Dec 2026): the legacy Jira project B10 and the Argus projects. An explicit list, so text such as
+ * "UTF-8" or "ISO-27001" is never read as an issue key.
+ */
+const TRACKER_KEY_PREFIXES = ['B10', 'BS', 'CA', 'CMS', 'MA', 'PI', 'PS', 'RMS'];
+const TRACKER_KEY = new RegExp(`(?<![A-Za-z0-9])(?:${TRACKER_KEY_PREFIXES.join('|')})-[0-9]+\\b`);
+/** An Argus project key (D1): a capital letter, then up to nine capitals or digits. */
+const ARGUS_PROJECT = /^[A-Z][A-Z0-9]{0,9}$/;
 
 class TeamProfileError extends Error {
   constructor(message) { super(message); this.name = 'TeamProfileError'; }
@@ -149,11 +158,67 @@ function resolveBrowserstackProject(explicit, opts) {
   return teamValue(loadTeam(opts), 'browserstack.project');
 }
 
-/** The pattern a story key must match: the team's project when it is filled in, otherwise any Jira key. */
+/**
+ * The pattern a story key must match: the team's legacy Jira project (B10-era folders) and its Argus
+ * projects (tracker.projects + tracker.storyProjects) when they are filled in, otherwise any key.
+ */
 function storyKeyPattern(profile) {
-  const key = profile && profile.jira && profile.jira.projectKey;
-  if (key && key !== UNFILLED && /^[A-Z][A-Z0-9]+$/.test(key)) return new RegExp(`${key}-\\d+`);
-  return ANY_ISSUE_KEY;
+  const keys = new Set();
+  const jira = profile && profile.jira && profile.jira.projectKey;
+  if (jira && jira !== UNFILLED && /^[A-Z][A-Z0-9]+$/.test(jira)) keys.add(jira);
+  const t = (profile && profile.tracker) || {};
+  for (const k of [...(Array.isArray(t.projects) ? t.projects : []), ...(Array.isArray(t.storyProjects) ? t.storyProjects : [])]) {
+    if (k && k !== UNFILLED && ARGUS_PROJECT.test(k)) keys.add(k);
+  }
+  if (!keys.size) return ANY_ISSUE_KEY;
+  return new RegExp(`(?<![A-Za-z0-9])(?:${[...keys].join('|')})-\\d+`);
+}
+
+// ── Tracker (Argus, D4) ──────────────────────────────────────────────────────────────────────
+// `tracker.projects`: the team's own Argus projects; the first is where standalone items (live bugs)
+// go. `tracker.storyProjects`: other projects whose stories the team tests (the coupons stories are in
+// MA). The write allowlist (D11, 27 Dec 2026) is built from these two lists; see checkWritable().
+
+/** The team's tracker values. Throws TeamProfileError while tracker.projects is missing or TODO. */
+function trackerProfile(profile) {
+  const projects = teamValue(profile, 'tracker.projects');
+  const bad = projects.filter((k) => !ARGUS_PROJECT.test(String(k)));
+  if (bad.length) throw new TeamProfileError(`teams/${profile.id}.json: tracker.projects holds ${bad.join(', ')}, which is not an Argus project key.`);
+  const extra = ((profile.tracker && profile.tracker.storyProjects) || []).filter((k) => k !== UNFILLED && ARGUS_PROJECT.test(String(k)));
+  return { platform: 'argus', projects, defaultProject: projects[0], storyProjects: [...new Set([...projects, ...extra])] };
+}
+
+/**
+ * D11 write allowlist. A write may target:
+ *   - one of the team's own projects (tracker.projects), or
+ *   - the project of the story it is on or under, when that story's project is one the team tests
+ *     (tracker.storyProjects), or
+ *   - a project the operator names explicitly (--allow-project).
+ * Returns { ok, reason }; a refusal is not thrown, so the caller can stop before any write.
+ */
+function checkWritable(profile, targetProject, { storyProject = null, allowProject = null } = {}) {
+  const t = trackerProfile(profile);
+  if (t.projects.includes(targetProject)) return { ok: true, reason: 'team project' };
+  if (storyProject && storyProject === targetProject && t.storyProjects.includes(targetProject)) return { ok: true, reason: 'story project' };
+  if (allowProject && allowProject === targetProject) return { ok: true, reason: 'operator override' };
+  return { ok: false, reason: `Argus project ${targetProject} is outside this team's write allowlist `
+    + `(teams/${profile.id}.json: tracker.projects ${JSON.stringify(t.projects)}, story projects ${JSON.stringify(t.storyProjects)}). `
+    + `Pass --allow-project ${targetProject} only if you mean to write there.` };
+}
+
+/**
+ * Bug-filing values for Argus. Components are Argus labels (label group "Components"); a spec's own
+ * list wins. A live bug also needs the team's live-bugs PRD (tracker.bug.livePrdId).
+ */
+function trackerBugDefaults(profile, spec = {}) {
+  const t = trackerProfile(profile);
+  const surface = surfaceForCombo(spec.combo);
+  const has = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
+  return {
+    ...t,
+    components: has(spec.components) ? spec.components : teamValue(profile, `tracker.bug.components.${surface}`),
+    livePrdId: spec.kind === 'live' ? Number(teamValue(profile, 'tracker.bug.livePrdId')) : null,
+  };
 }
 
 // ── Knowledge selection: which product knowledge this team's sessions may load ────────────────
@@ -216,6 +281,11 @@ function tryLoadTeam(opts) {
 module.exports = {
   ANY_ISSUE_KEY,
   SURFACES,
+  TRACKER_KEY,
+  TRACKER_KEY_PREFIXES,
+  checkWritable,
+  trackerBugDefaults,
+  trackerProfile,
   TeamProfileError,
   UNFILLED,
   availableTeams,

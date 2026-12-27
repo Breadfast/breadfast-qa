@@ -3,7 +3,7 @@ name: qa-shift-left
 type: workflow
 version: 2.0
 description: Pre-Development QA (shift-left) — validate the story before implementation and establish the complete QA coverage baseline.
-purpose: Produce the reusable baseline (requirements, figma-analysis, clarifications, impact, optional exploratory analysis, hls, testcases, testcase-review, browserstack-import) and publish the HLS checklist to Jira.
+purpose: Produce the reusable baseline (requirements, figma-analysis, clarifications, impact, optional exploratory analysis, hls, testcases, testcase-review, browserstack-import) and publish the HLS checklist to Argus.
 inputs: { ticket: required, figmaUrl: optional-override, appUrl: optional }
 ---
 
@@ -29,9 +29,13 @@ inputs: { ticket: required, figmaUrl: optional-override, appUrl: optional }
 > live in `../skills/<name>/SKILL.md`; each references `docs/ai/**`.
 
 ## Inputs
-- `ticket` (required) — Jira key, e.g. `B10-XXXXX`.
-- `figmaUrl` (optional) — override; otherwise take **this story's** Figma link from the ticket.
-- Story folder: `D:\breadfast-qa\<ticket>\` (create if missing).
+- `ticket` (required) — Argus story key (e.g. `BS-<n>`). A Jira-era key (`B10-<n>`) is resolved with
+  `npm run tracker -- history <KEY>` (local-first, never contacts Jira) to its Argus item; work on that item.
+- `figmaUrl` (optional) — override; otherwise take **this story's** Figma link from the story (its Argus
+  description/attachments/comments, as captured in the story snapshot).
+- Story folder: `D:\breadfast-qa\<ticket>\` (create if missing) — `BS-<n>\` for a new story (D1). A Jira-era
+  story keeps its `B10-<n>\` folder; point it at its Argus item with
+  `node qa-workflow/bin/qa-cli.js tracker-link "<storyDir>" --argus <KEY> --imported-from <B10-KEY>`.
 
 ## Steps
 
@@ -58,17 +62,20 @@ Every subagent brief carries that file list. Another team's domain is never read
 `qa-cli.js cross-domain` approval.
 
 ### 1 · Story Analysis  → `requirements`
-- Run the **`story-analysis`** skill (subagent). It fetches the Jira issue (Atlassian MCP: description, **AC, comments**), writes `requirements-analysis/requirements.md`.
-- Fingerprint + record:
+- Run the **`story-analysis`** skill (subagent). It reads the story through the tracker snapshot (Argus since
+  27 Dec 2026: description, **AC sources, comments**, PRD spec — a Google Doc spec read with the Google Drive
+  connector), writes `requirements-analysis/requirements.md`.
+- Fingerprint + record (`fingerprint-jira` is LEGACY — archived Jira JSON only):
   ```
-  echo '<issue-json>' | node qa-workflow/bin/qa-cli.js fingerprint-jira "<storyDir>"
+  npm run tracker -- snapshot <KEY> --out "<storyDir>/requirements-analysis/story-snapshot.json"
+  node qa-workflow/bin/qa-cli.js fingerprint "<storyDir>" --snapshot "<storyDir>/requirements-analysis/story-snapshot.json"
   node qa-workflow/bin/qa-cli.js record "<storyDir>" requirements \
        --path requirements-analysis/requirements.md --generator story-analysis@1.0 \
-       --derive-sources jira    # --domains defaults to the story team's
+       --derive-sources tracker    # --domains defaults to the story team's
   ```
 
 ### 2 · Figma Analysis  → `figma-analysis`
-- Run the **`figma-analysis`** skill (subagent). It takes the per-story Figma file key from the ticket, captures frames at **2×** (EN **and** AR), writes `figma-analysis/analysis.md` (+ `frames/`, `extract/`).
+- Run the **`figma-analysis`** skill (subagent). It takes the per-story Figma file key from the story's Figma link (story snapshot), captures frames at **2×** (EN **and** AR), writes `figma-analysis/analysis.md` (+ `frames/`, `extract/`).
 - **Capture channel (updated 2026-07-26):** the **authenticated Playwright browser session** (`Ctrl+Shift+C` Copy-as-PNG) is **PRIMARY**; **REST** (`qa-cli.js figma-export`) is a **fallback** used only when the Starter-plan quota is available; the **Figma MCP** is last resort. The skill runs the **session gate first** (`figma-connect.js --status`) and, if the session is stale, **opens the reconnect browser and asks the user to sign in** — capture is never reported as "blocked". Channel order + the frame-set **completeness** rules (enumerate the whole sibling cluster; capture the **outer** frame) are in the skill; do not restate them here.
 - Fingerprint + record:
   ```
@@ -90,7 +97,7 @@ Every subagent brief carries that file list. Another team's domain is never read
 - Write `clarification/clarifications.md`, then record:
   ```
   node qa-workflow/bin/qa-cli.js record "<storyDir>" clarifications \
-       --path clarification/clarifications.md --generator clarification@1.0 --derive-sources jira
+       --path clarification/clarifications.md --generator clarification@1.0 --derive-sources tracker
   ```
 
 ### 4 · Impact Analysis  → `impact`
@@ -122,13 +129,18 @@ Every subagent brief carries that file list. Another team's domain is never read
        --derive-artifacts requirements,figma-analysis,impact
   ```
 
-### 6 · HLS  → `hls`  (+ publish to Jira)
-- Run the **`test-design`** skill (subagent, **Phase A**). Generate ≤ 20 HLS, write `hls/hls.md`, and **publish them to Jira as a separate checklist** (never modify the original AC).
-- **The Jira post is HLS-ONLY** (operator instruction 2026-08-10): no open questions, no clarification
+### 6 · HLS  → `hls`  (+ publish to Argus)
+- Run the **`test-design`** skill (subagent, **Phase A**). Generate ≤ 20 HLS, write `hls/hls.md`, and **publish them to Argus as a separate checklist** on the story (Argus since 27 Dec 2026; never modify the original AC):
+  ```
+  npm run post-hls -- --story <KEY> --file "<storyDir>/hls/hls.md" --dry
+  npm run post-hls -- --story <KEY> --file "<storyDir>/hls/hls.md"          # --replace to replace an existing HLS checklist
+  ```
+  It posts a native checklist titled `HLS || <Story Name>`, one item per scenario, and reads it back.
+- **The HLS post is HLS-ONLY** (operator instruction 2026-08-10): no open questions, no clarification
   list, no analysis or risk commentary, no planning asides. Questions belong in
   `clarification/clarifications.md` and gaps in `testcases/coverage-notes.md`. **Only when the operator
-  says an item needs the Product Owner** does it go to Jira, as a **separate** comment holding just those
-  questions. Anything the operator answered at the clarification gate stays internal.
+  says an item needs the Product Owner** does it go to Argus, as a **separate** comment holding just those
+  questions (`npm run tracker -- comment <KEY> --file <body.md> --dry`, then live). Anything the operator answered at the clarification gate stays internal.
 - Record:
   ```
   node qa-workflow/bin/qa-cli.js record "<storyDir>" hls \

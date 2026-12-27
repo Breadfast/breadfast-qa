@@ -9,14 +9,15 @@
  * variables on CI/shared machines; this file is the local-dev convenience fallback.
  */
 module.exports = {
-  // YOUR QA TEAM — the id of a file in teams/ (e.g. 'card-core', 'payment'). It decides the Jira
-  // project, the squad/components on bugs and the BrowserStack project. Nothing works until it is
+  // YOUR QA TEAM — the id of a file in teams/ (e.g. 'card-core', 'payment'). It decides the bug
+  // squad/components and the BrowserStack project. Nothing works until it is
   // set; no team's values are used by default. New team? See teams/README.md. Env QA_TEAM overrides.
   team: 'TODO',
 
-  // Jira (Atlassian Cloud) — for REST calls the MCP can't do (e.g. attachments).
-  jiraEmail:    'you@breadfast.com',
-  jiraApiToken: 'ATATT...your-jira-api-token',   // id.atlassian.com > Security > API tokens
+  // Argus — the tracker since 27 Dec 2026 (Jira is retired). Personal API key for the REST API
+  // (reading stories, filing bugs, attaching evidence: automation/argus/). argus.breadfast.app > Account settings > API keys
+  // (/account/api-keys). Shown once; it carries your own permissions. Env ARGUS_API_KEY wins.
+  argusApiKey: 'your-argus-api-key',
 
   // BrowserStack — UI login used to drive the Test Management CSV import via Playwright.
   browserstackEmail:    'you@breadfast.com',

@@ -11,7 +11,7 @@
 > **Scope: implementation-only.** Every other workflow phase — story analysis, requirements, AC,
 > HLS, Figma, screen discovery, expected models, BrowserStack Test Management, test-case
 > generation, planner/freshness/dependency/incremental machinery, Conformance Engine, AI residual,
-> findings, reports, Jira, evidence, publishing, orchestration — is **unchanged**. The
+> findings, reports, the tracker (Jira until 27 Dec 2026, Argus since), evidence, publishing, orchestration — is **unchanged**. The
 > `automation-gen` skill still consumes `testcases` and produces the `automation` artifact under
 > the same contract; only its **how** changed. Consumed by
 > [qa-workflow/skills/automation-gen/SKILL.md](../../../qa-workflow/skills/automation-gen/SKILL.md).
@@ -204,15 +204,17 @@ reduce field count — consistency with the framework outranks brevity.
 
 ## 5. Story-based test organization
 
-- **One test class per Jira story**, named `B10_<id>_<Feature>Tests` (e.g.
-  `B10_56336_CardActivationTests`), `extends BaseTest`, placed in the **module package matching the
+- **One test class per story**, named from the story's tracker key (D1; Argus since 27 Dec 2026):
+  `BS_<n>_<Feature>Tests` for Argus `BS-<n>` (`MA_6_…`, `CMS_12_…` for other projects). Jira-era stories
+  keep `B10_<id>_<Feature>Tests` (e.g. `B10_56336_CardActivationTests`). `extends BaseTest`, placed in the **module package matching the
   surface** (`cardService/adminPanel`, `mainAdminPortal/...`, `customerApp/androidNative/...`, …).
   All of the story's automated cases live in that class.
-- **TestNG groups:** include the story key as a group (`groups = {"B10-56336", ...}`) — existing
-  framework precedent — plus `regression`/`smoke` as the impact analysis dictates; `@Tags` per the
+- **TestNG groups:** include the story key as a group (`groups = {"BS-<n>", ...}`; Jira-era classes
+  `"B10-56336"`) — existing framework precedent — plus `regression`/`smoke` as the impact analysis dictates; `@Tags` per the
   module's convention (e.g. `@Tag("web")`, `@Tag("cardservice")`).
-- **Story suite XML** at the framework root, `b10-<id>-tests.xml` (precedent: `b10-55168-tests.xml`),
-  so the story runs standalone via `mvn test -DsuiteXmlFile=b10-<id>-tests.xml`. Wire into shared
+- **Story suite XML** at the framework root, named from the key in lowercase — `bs-<n>-tests.xml` (D1;
+  Jira-era `b10-<id>-tests.xml`, precedent: `b10-55168-tests.xml`),
+  so the story runs standalone via `mvn test -DsuiteXmlFile=bs-<n>-tests.xml`. Wire into shared
   suites (`fintechng.xml`, `mobileng.xml`, …) only when regression scope calls for it.
 - ⚠️ **Checkstyle trap (one-time framework wiring):** `checkstyle.xml`'s `TypeName` format
   `^[A-Z][a-zA-Z0-9]*$` **rejects underscores** and fails the build at `validate`. Before the first
@@ -221,6 +223,11 @@ reduce field count — consistency with the framework outranks brevity.
   suppression already exists). This is a framework change — **propose it and get approval first**
   ([coding-standards.md](coding-standards.md) Framework Architecture Standard); surface it in the
   Phase 0 prerequisite batch, not mid-generation.
+  **Argus keys (D1):** that suppression matches `B10_…` only, so a `BS_<n>_…` class fails `validate`
+  until the framework owners widen it — D8, open; the migration assessment proposes
+  `[/\\][A-Z][A-Z0-9]{0,9}_\d+_\w+Tests\.java$`. Check the framework's `checkstyle-suppressions.xml`
+  before generating; if it is still B10-only, raise it in the Phase 0 batch under the same rule, and
+  until the framework owners adopt the Argus-key pattern (D8; a prepared change is with them), automation for a new Argus-keyed story waits: ask the operator to record it with `qa-cli.js defer <storyDir> automation --by "<operator>" --reason "D8: the framework does not accept BS_<n> classes yet"` (a deferral is the operator's call, never self-granted), and run the manual pass as usual. Never widen the suppression from a story branch. (Decided 27 Dec 2026.)
 
 ## 6. BrowserStack Test Management mapping (source of truth)
 
@@ -228,7 +235,7 @@ One **automatable BrowserStack case → one test method**, 1:1, using the framew
 idiom** (better than comments — it is machine-consumed):
 
 ```java
-@Test(groups = {"B10-56336", "regression"}, description = "Verify card activation with valid OTP")
+@Test(groups = {"BS-<n>", "regression"}, description = "Verify card activation with valid OTP")   // story key; Jira-era classes use "B10-<id>"
 @Tags({@Tag("web"), @Tag("cardservice")})
 @TmsLink("TC-1452")   // ← the BrowserStack case id; @TmsLinks({...}) for multi-case methods
 public void verifyCardActivationWithValidOtp() { ... }
@@ -293,7 +300,7 @@ inverts it — few locators, much logic, heavy Javadoc. If the new class has mor
 **Shape**
 - Page objects: module base-class contract, locators as fields, UI interaction only, no story or
   environment data (§4.6, §9.9)?
-- Test class: `B10_<id>_<Feature>Tests extends BaseTest`, in the module package, one test per
+- Test class: `BS_<n>_<Feature>Tests extends BaseTest` (D1; Jira-era `B10_<id>_<Feature>Tests`), in the module package, one test per
   automatable case, `@Test(groups, description)` + `@Tags` + `@TmsLink` (§5, §6)?
 - Test methods: setup → action → validation → cleanup, in page-object calls and `Assert.*`, with no
   Selenium/Appium mechanics, URL/date string surgery, collection algebra or index arithmetic inline
@@ -330,7 +337,8 @@ inverts it — few locators, much logic, heavy Javadoc. If the new class has mor
 
 ### 9.1 Working-tree discipline (the framework is shared)
 - **Branch name is hook-enforced:** `<currentYear>/sprintQ<n>.<n>/<name>` (lowercase, digits, `-`,
-  capital `B` allowed) — e.g. `2026/sprintQ3.3/B10-56750-add-section-to-all-perk-types`. The
+  capital `B` allowed) — e.g. `2026/sprintQ4.10/bs-<n>-<slug>` for an Argus story (D1: the key in
+  lowercase; an uppercase `BS` is rejected), Jira-era `2026/sprintQ3.3/B10-56750-add-section-to-all-perk-types`. The
   `pre-commit`/`pre-push` hooks reject anything else (`readme.md` §Contributing). Never work on `main`.
 - **Other engineers and sessions edit the same tree.** Before committing run `git status` and commit
   **only the files you authored, by path**. Never `git add -A`/`git add .`, never commit a file that
@@ -421,21 +429,22 @@ control", filter on `isDisplayed()`.
 The pom **hardcodes `<suiteXmlFiles>`, so `-DsuiteXmlFile=…` is silently ignored** and the entire
 default regression set runs instead. Use:
 ```bash
-mvn test -Dtest=B10_<id>_<Feature>Tests                 # the story class
-mvn test -Dtest=B10_<id>_<Feature>Tests#<method>        # one case
-mvn test -Dsurefire.suiteXmlFiles=b10-<id>-tests.xml    # the story suite XML
+mvn test -Dtest=BS_<n>_<Feature>Tests                    # the story class (Jira-era: B10_<id>_<Feature>Tests)
+mvn test -Dtest=BS_<n>_<Feature>Tests#<method>           # one case
+mvn test -Dsurefire.suiteXmlFiles=bs-<n>-tests.xml       # the story suite XML (Jira-era: b10-<id>-tests.xml)
 ```
 
 ### 9.8 Reading results honestly
 - **The framework screenshots every failure** to `resources/screenshots/` and attaches it to Allure.
   Open it first — it identified the SPA-routing bug and the un-selected Section in seconds.
 - **Distinguish three outcomes** and report them separately: a test bug (fix it), a genuine product
-  defect (the suite working — leave it failing and link the Jira subtask), and a **vacuous pass** (a
+  defect (the suite working — leave it failing and link the bug subtask: Argus since 27 Dec 2026; Jira-era stories keep their B10 bug), and a **vacuous pass** (a
   loop that never executed because a list came back short). Guard against the third: assert the list
   is complete before asserting on its order.
 - **One BrowserStack case may cover several open defects.** Hard assertions stop at the first, so the
   rest are invisible. Collect the deviations and assert once with all of them in the message.
-- Cross-check coverage against the story's **Jira bug subtasks**, not against your own notes — every
+- Cross-check coverage against the story's **bug subtasks in Argus** (the `children` in its story snapshot,
+  `npm run tracker -- snapshot <KEY>`; a Jira-era story's through `npm run tracker -- history <KEY>`), not against your own notes — every
   open bug should map to a test, or be explicitly declared as visual-only/not-automated.
 - The panel invalidates **concurrent sessions for the same admin user**, so never run the suite in
   parallel with a manual session on that account.

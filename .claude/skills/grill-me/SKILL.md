@@ -2,7 +2,7 @@
 name: grill-me
 description: >-
   Clarify-first interrogation for the QA clarification phase (CLAUDE.md Step 3).
-  Use when a Jira story's scope, business logic, edge cases, validations,
+  Use when an Argus story's scope, business logic, edge cases, validations,
   permissions, state transitions, or test data are not fully pinned down —
   BEFORE generating HLS or test cases. Relentlessly asks every question needed
   to lock scope; challenges assumptions; refuses to proceed on ambiguity.
@@ -29,8 +29,8 @@ otherwise make** so the user can confirm or correct fast.
 Interrogate every one of these dimensions (skip a group only if truly N/A, and say so):
 
 1. **Business objective & scope** — what problem, for whom, what's explicitly out of scope.
-2. **Acceptance criteria vs. comments** — where do Jira comments override/invalidate the
-   original AC? Flag every conflict; comments win unless told otherwise.
+2. **Acceptance criteria vs. comments** — where do the story's comments (Argus, plus the Jira history of an
+   imported story) override/invalidate the original AC? Flag every conflict; comments win unless told otherwise.
 3. **Business rules & logic** — thresholds, limits, calculations, ordering, eligibility.
 4. **Validation rules** — field-level: required, format, min/max, boundary values, error copy.
 5. **State transitions** — allowed states, triggers, illegal transitions, idempotency.
@@ -78,6 +78,9 @@ That is deliberate: reducing coverage is the operator's call, not a by-product o
 - **Do not proceed** until scope, requirements, and ambiguities are resolved — or the user
   explicitly says "assume X and continue."
 - Keep questions concrete and answerable; avoid vague "any other requirements?" filler.
+- **Grilling is internal.** Questions and answers live in `clarification/clarifications.md` and never go to
+  the tracker (Argus). Only a question the operator says needs the Product Owner is posted — as a separate
+  comment holding just those questions (`npm run tracker -- comment <KEY> --file <body.md> --dry`, then live).
 - End with a short **"Assumptions I'll proceed on if you don't object"** list so the user can
   unblock you with a single reply.
 

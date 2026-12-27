@@ -6,10 +6,45 @@
     "projectKey": "B10",
     "bugIssueTypeId": "10084",
     "bug": {
-      "web": { "squad": ["TODO"], "components": ["TODO"] },
-      "mobile": { "squad": ["TODO"], "components": ["TODO"] },
-      "labels": ["ai-created", "qa-found"],
+      "web": {
+        "squad": [
+          "TODO"
+        ],
+        "components": [
+          "TODO"
+        ]
+      },
+      "mobile": {
+        "squad": [
+          "TODO"
+        ],
+        "components": [
+          "TODO"
+        ]
+      },
+      "labels": [
+        "ai-created",
+        "qa-found"
+      ],
       "environment": "Egypt"
+    }
+  },
+  "tracker": {
+    "platform": "argus",
+    "projects": [
+      "TODO"
+    ],
+    "storyProjects": [],
+    "bug": {
+      "components": {
+        "web": [
+          "TODO"
+        ],
+        "mobile": [
+          "TODO"
+        ]
+      },
+      "livePrdId": "TODO"
     }
   },
   "browserstack": {
@@ -17,6 +52,10 @@
     "numericProject": "TODO",
     "suiteFolder": "TODO"
   },
-  "surfaces": ["TODO"],
-  "domains": ["payment"]
+  "surfaces": [
+    "TODO"
+  ],
+  "domains": [
+    "payment"
+  ]
 }

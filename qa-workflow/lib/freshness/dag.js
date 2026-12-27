@@ -5,7 +5,7 @@
  * See docs/ai/architecture/qa-artifact-contract.md §2.
  *
  * Each artifact declares:
- *   sources[]         live sources it derives from directly ('jira' | 'figma')
+ *   sources[]         live sources it derives from directly ('tracker' | 'figma'; 'tracker' was 'jira' before D4)
  *   upstream[]        upstream artifact keys it depends on (cascade edges)
  *   context[]         upstream artifacts that INFORM it but do NOT cascade-invalidate it
  *                     (documentation only — reconcile ignores these for staleness)
@@ -15,11 +15,11 @@
  */
 const DAG = {
   // ── Workflow 1 baseline ─────────────────────────────────────────────
-  requirements:          { sources: ['jira'],  upstream: [] },
+  requirements:          { sources: ['tracker'], upstream: [] },
   'figma-analysis':      { sources: ['figma'], upstream: [] },
   // clarifications: triggered ONLY by a material jira (AC/comments) change — requirements &
   // figma-analysis are context, not cascade edges, so the materiality gate is not defeated.
-  clarifications:        { sources: ['jira'],  upstream: [], context: ['requirements', 'figma-analysis'], materialityGate: true },
+  clarifications:        { sources: ['tracker'], upstream: [], context: ['requirements', 'figma-analysis'], materialityGate: true },
   impact:                { sources: [],        upstream: ['requirements', 'figma-analysis'] },
   // exploratory-notes is CONDITIONAL (run only when exploration would improve coverage), so it is
   // optional: reconcile includes it only when a record already exists. Were it unconditionally in

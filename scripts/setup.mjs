@@ -139,6 +139,6 @@ step('Checking everything');
 const doc = spawnSync(process.execPath, [path.join(repoRoot, 'scripts', 'doctor.mjs')], { cwd: repoRoot, stdio: 'inherit' });
 
 console.log('\nNext: open this folder in Claude Code and type  /qa-setup  — Claude asks for anything marked ADD');
-console.log('(credentials, Jira/Figma sign-in, team values). Or go straight to  /qa-shift-left B10-XXXXX : the same');
+console.log('(credentials incl. your Argus API key, Figma sign-in, team values). Or go straight to  /qa-shift-left B10-XXXXX : the same');
 console.log('questions come first, you can skip any of them, and only the step that needs a skipped item waits.\n');
 process.exit(doc.status === 1 ? 1 : 0);

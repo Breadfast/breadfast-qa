@@ -26,7 +26,13 @@ metadata:
 Turn the design into the **expected side** — export frames and produce a structured design analysis.
 
 ## Inputs
-- **This story's Figma URL** (from the ticket; per-story file key). Never reuse another story's key. If the user supplies a corrected/updated Figma URL, **that overrides the ticket's link(s)** — record the supersession.
+- **This story's Figma URL(s)** — from `discovered.figma` in the story snapshot (`requirements-analysis/story-snapshot.json`):
+  every Figma link found in the story description, its comments, the PRD description, the recorded PRD spec text and the
+  Jira history, each with its file key, node id and **where it appears** — plus the `links` of attachments in
+  `requirements-analysis/attachments/manifest.json`. A design is often linked only in the PRD, or a comment links a newer
+  node than the description: compare them, prefer the newest explicit one, and record which you used and why. A link the
+  snapshot lists is not a read design: confirm each node resolves (rule 6) and report a dead or conflicting link as a
+  finding. Never reuse another story's key. If the user supplies a corrected/updated Figma URL, **that overrides the ticket's link(s)** — record the supersession.
 - Derive the per-story key with `FigmaExporter.fileKeyFromUrl(url)`. Capture EN **and** AR frames at **2×**
   via the **Capture channels** order below — browser session **PRIMARY**, `exportNodes`/`exportPage`
   (REST, `scale=2`) only as the **fallback** when quota allows.
@@ -75,7 +81,7 @@ Rules, in order:
    loading, error, success, empty …). If captured frames < expected states, that is an **open item to resolve now**, not
    a `partial` to defer. `partial` is only legitimate when the state is **absent from the design**, and then say so
    explicitly ("no frame exists for AC-02") rather than "not captured".
-6. **Verify the story's node id still resolves.** A `node not found` from a Jira Design link means the file was
+6. **Verify the story's node id still resolves.** A `node not found` from the story's design link means the file was
    restructured — re-locate the cluster and **report the dead link** as a finding.
 
 > **Do not mark `figma-analysis` `complete` until every sibling frame in the cluster is captured** with its live node id

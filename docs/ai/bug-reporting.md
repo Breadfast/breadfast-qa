@@ -1,6 +1,7 @@
 # Bug Reporting Standards
 
-> How defects are classified, filed (Jira), and templated. Used by every story.
+> How defects are classified, filed (in **Argus** since 27 Dec 2026; the Jira-era B10 structure is kept as
+> history in §4.4), and templated. Used by every story.
 
 ---
 
@@ -22,7 +23,7 @@ Checklist:
 
 ### 1.1 Defect Grounding Gate (precision — prevents false positives)
 
-A finding becomes a **filed Defect only if it passes ALL of the checks below**. Otherwise it is a **report-only observation** (put it in notes / the report), never a Jira bug. Each check was added after a real false positive (lesson `card/L-07`); checks **7–8** came from two more, both from over-trusting the Figma frame (lesson `card/L-08`):
+A finding becomes a **filed Defect only if it passes ALL of the checks below**. Otherwise it is a **report-only observation** (put it in notes / the report), never a tracker bug. Each check was added after a real false positive (lesson `card/L-07`); checks **7–8** came from two more, both from over-trusting the Figma frame (lesson `card/L-08`):
 
 > **Apply this gate to your OWN findings, not just to inherited ones.** The gate once existed and was
 > quoted in the report, yet a finding that plainly failed check 2 was still filed (lesson `card/L-08`) —
@@ -89,17 +90,21 @@ Enforced in the QA Platform execution node (`apps/worker/src/nodes.ts`) as a man
 
 ---
 
-## 4. Jira Bug Structure — B10 (Breadfast 1.0)
+## 4. Bug Structure — Argus (since 27 Dec 2026; the shape was ratified the same day, D9)
 
-> **This is the ONLY bug shape for B10. It is not a template to adapt — every field below has a place and
-> the bug is wrong if any of them is missing.** Verified against a reference set
-> of filed bugs (lesson `card/L-06`) and re-verified 2026-07-28.
+> **This is the ONLY bug shape. It is not a template to adapt — every part below has a place and the bug is
+> wrong if any of them is missing.** Since 27 Dec 2026 bugs are filed in **Argus**; Jira is retired and
+> `automation/file_jira_bug.js` refuses (exit 3). The Argus shape (§4.1) is decision **D9 — recommended, not
+> yet ratified by the operator**: it carries the B10 schema of the Jira era (§4.4, verified against a reference
+> set of filed bugs, lesson `card/L-06`, re-verified 2026-07-28) over to Argus, part by part.
 >
-> **Revision 2026-07-28 (operator decision):** the **`description` field is NO LONGER USED — leave it
-> empty.** Everything a bug needs lives in the title plus the three template fields. This *supersedes* the
-> earlier narrative markdown template, which used to put a prose report in `description`; that block has
-> been removed from this document so it cannot be copied again. Rationale: the report was being written
-> twice, and a description-shaped bug hides the fields the squad actually reads.
+> **Revision 2026-07-28 (operator decision), and what D9 does to it:** the rule then was *"the `description`
+> field is NO LONGER USED — leave it empty; everything lives in the title plus the three template fields"*,
+> because the report was being written twice and a description-shaped bug hid the fields the squad read.
+> Argus has **no** Steps / Actual / Expected fields, so under D9 the report moves **into** the description —
+> but only as the fixed `**Steps :**` / `**Actual Result :**` / `**Expected Result :**` sections the filer
+> builds (§4.1 part 3). The purpose of the 2026-07-28 rule still holds: the report is written **once**, in
+> those sections, never as a free narrative and never twice. *(Conflict recorded for D9.)*
 >
 > **Why this section is so blunt:** five bugs on one story were once filed with **the whole report
 > crammed into `description`, no template fields, no Severity/Environment, and zero attachments** — all five
@@ -123,7 +128,8 @@ Source: six bugs the operator reported directly (ticket list: lesson `card/L-09`
 - **Title** — the wrong behaviour, stated plainly. No AC numbers, no internal vocabulary, no severity
   words. *"Passcode is not displayed when opening saved cards screen then go back to home screen."*
 - **Steps** — a `Builds :` / `Environment :` block for **mobile only** (version + build number), then
-  `Steps :`, then `1-`, `2-`, `3-` with **no space after the dash**. First step capitalised
+  `Steps :`, then `1-`, `2-`, `3-` with **no space after the dash** (in Argus the filer writes these as the
+  `**Environment :**` and `**Steps :**` sections of the description, from the spec's `builds` and `stepList`). First step capitalised
   (`1-Open the admin portal and login with an ops user`), the rest lowercase imperatives (`navigate to`,
   `click on "Edit"`), UI labels in double quotes, and the **last step is the observation**:
   `check the behavior` / `check the display of X` / `check the time format`.
@@ -144,18 +150,19 @@ Source: six bugs the operator reported directly (ticket list: lesson `card/L-09`
 #### The measurements still matter — they just do not go in the ticket
 Hex and rgb values, computed styles, ratios, stem widths and probe output belong in
 `visual-findings.md` and `defects.md`, beside the grounding gate that used them. The **ticket** carries
-the observable fact plus the attachments. `file_jira_bug.js` warns when `actual`/`expected` contains an
+the observable fact plus the attachments. The filer (`npm run file-bug`) warns when `actual`/`expected` contains an
 `rgb()`, a hex colour, a `font-weight`, an ink ratio or a median stem, for exactly this reason.
 
 #### Correcting a bug that is already filed
 Use the update path — **never refile**, which loses the key, the comments and the attachments:
 
 ```
-node automation/file_jira_bug.js --spec <bug.json> --update <ISSUE-KEY> [--attach]
+npm run file-bug -- --spec <bug.json> --update <ISSUE-KEY> [--attach]
 ```
 
-It validates the spec exactly as a create does, rewrites summary + the three template fields, adds any
-listed attachment that is not already there, and re-reads the issue to show what landed.
+It validates the spec exactly as a create does, rewrites the bug's report, adds any listed attachment that
+is not already there (`--attach`), and re-reads the bug to show what landed. (Jira era: the same flags on
+`file_jira_bug.js` rewrote the summary and the three template fields; that filer now refuses.)
 
 ### 4.0b Evidence — MANDATORY. Every screenshot and every recording carries an INDICATOR
 
@@ -193,10 +200,167 @@ For a **before/after** defect, one labelled image beats two crops:
    named; a label pinned above hid the weekday header. Place to the side by default.
 4. **Values in a label are read out of the page**, never typed in from an expectation, and every
    overlay carries a `__qa_` id so it cannot be mistaken for product UI.
-5. **Jira does not replace an attachment.** A re-uploaded same name sits beside the old one — delete
-   the superseded files, or the ticket carries both evidence sets, including the one you retracted.
+5. **Superseded evidence must not stay on the bug**, or the ticket carries both evidence sets, including the
+   one you retracted. In Argus, `npm run argus-attach` skips a file already there with the same name and size,
+   refuses the same name with a different size, and swaps the file in place with `--replace` — so a corrected
+   still keeps its name and goes up with `--replace`. (Jira era: a re-upload sat beside the old one and the
+   superseded files had to be deleted by hand.)
+   A superseded file under a **different** name is removed with
+   `npm run tracker -- remove-attachment <KEY> <filename> --dry`, then without `--dry`: it cannot be undone, it
+   refuses a name that matches two files (pass `--id`), and it reports success only when a fresh read no longer
+   lists the file.
 
-### 4.1 The five parts of a B10 bug
+### 4.1 The five parts of an Argus bug — ratified 27 Dec 2026 (D9)
+
+> Argus since 27 Dec 2026. This is the B10 schema (§4.4) moved into Argus. Where Argus has no home for a B10
+> part, it is listed under *No Argus home* below, never invented. Field and option ids differ between Argus
+> projects, so the filer resolves every field and option **by name** in the target project — never hard-code
+> an id.
+
+**1 · Issue type + parent.**
+- A **story bug** is a `Bug` that is a **subtask of the story** → `parent` = the story key, **in the story's
+  own project** (a story in another squad's project gets its bug there). Never a standalone issue.
+- A **live bug** (found in production) is **standalone** in the team's project (`tracker.projects`, first
+  entry), with the Bug type field set to `Live Bug`, and it joins the team's live-bugs PRD
+  (`tracker.bug.livePrdId`). *Live* is a **field value** in Argus, not an issue type (in Jira it was its own
+  issue type).
+- A bug filed under the wrong story is moved with `npm run tracker -- set-parent <BUG-KEY> <STORY-KEY>`, never
+  refiled.
+- Every write stays inside the team's **write allowlist** — `tracker.projects` + `tracker.storyProjects` in
+  `teams/<team>.json` (D11) — unless the operator names another project explicitly.
+
+**2 · Title** — unchanged from the B10 standard (§4.4 part 2, with its examples):
+- story bug: `[System Testing][<combo>] <specific statement of the actual wrong behaviour>`; `<combo>` is
+  `web`, `ios-en`, `ios-ar`, `android-en`, `android-ar`.
+- live bug: `[Live][<area>][<platform>] <the wrong behaviour>`.
+- The title must **describe the defect well enough to be understood on its own**, naming the screen/element
+  and the wrong result. Quote the on-screen string where it helps.
+- **Never put AC numbers in the title or in ANY field** — ACs get renumbered and reworded.
+
+**3 · The report — in the markdown `description`.** Argus has no Steps / Actual / Expected fields, so the
+report lives in the description, in these sections, in this order, and **nothing else**. The filer builds it
+from the spec (`builds`, `language`, `precondition`, `stepList`, `actual`, `expected`); every line ends in two
+spaces (a markdown hard break). Never pass a hand-written `description` — the filer rejects one.
+
+```
+**Environment :**
+IOS : Version: 2026.31.0
+Build Number: 11084
+
+Android : Version: 2026.31.0
+Build Number: 1057
+
+**Language :** Arabic
+
+**Steps :**
+1-Open the app and login with a registered user
+2-navigate to "Pay"
+3-check the display of the card
+
+**Actual Result :**
+<what happened — the fact, the exact string or number>
+
+**Expected Result :**
+<one line with "should" + the authority>
+```
+
+- **`**Environment :**` — mobile only, versions and build numbers, nothing else. WEB bugs carry NO
+  Environment block at all.**
+- **No** `Device:`, `Locale:`, `Account:`, BrowserStack session id or `bs://` app id. Those belong in the
+  story's execution report, not in the bug.
+- **`**Language :** Arabic`** only when the bug is locale-specific. Never on an English-only bug.
+- **`**Precondition :**` — OMIT IT unless it is genuinely mandatory to reproduce.** A precondition that
+  merely restates "be logged in" is noise.
+- **Steps** — `1-`, `2-`, `3-` (**no space after the dash**), one action per line, ending with the
+  observation step (`check the behavior` / `check the display of X`).
+- **Expected Result** carries the authority — `Ref: design node <id>`, the AC's wording (not its number), or
+  the named business rule.
+
+**Actual / Expected must read as a senior QA engineer wrote them — not as generated prose.**
+State the fact, give the number or the exact string, cite the authority, stop. Specifically avoid: describing
+your own methodology, hedging (*“plausibly”*, *“arguably”*, *“this may well be”*), essay connectives
+(*“furthermore”*, *“moreover”*, *“in other words”*), and *“Note for triage:”* paragraphs. If a caveat genuinely
+matters, it is **one short line**. The filer in §4.3 flags all of these.
+
+**4 · Fields — every one of these, every time.** Names as Argus shows them on the Bug type.
+
+| Field | Allowed values / rule |
+|---|---|
+| **Bug type** | `System Bug` (a story bug) \| `Live Bug` (production) |
+| **Bug Category** | `Functional` \| `UI/UX` \| `Performance` \| `Change request` \| `Security` |
+| **Severity** | `Blocker` \| `Critical` \| `High` \| `Major` \| `Minor` \| `Enhancement` |
+| **Testing Phase** | `System testing` \| `Regression testing` \| `Sanity testing` \| `Production (Bug/Incidence)` — a story bug is `System testing`. A live bug defaults to `Regression testing`, the squad's precedent since 23 Dec 2026 (D9); pass `Production (Bug/Incidence)` when that describes it better. |
+| **Platform** | `IOS` \| `Android` \| `BE` \| `FE` \| `Both (IOS,Android)` |
+| Priority | `urgent` \| `high` \| `medium` \| `low` — the filer derives it from Severity (Blocker→`urgent`, Critical/High/Major→`high`, Minor→`medium`, Enhancement→`low`); override only with a reason. **No "P2"-style values.** |
+| Components | Argus **labels** from the "Components" group, **from your team profile** (`tracker.bug.components.web/mobile` in `teams/<team>.json`) — the surface (web UI, customer app, backend). **Do not use a BE component for a UI defect.** |
+
+**No Argus home (part of D9 — do not invent a substitute):** Environment (`KSA` / `Egypt`) has no field ·
+Platform has no `Huawei`, `Android/Huawei`, `FE/BE` or `None` option · Testing Phase has no `PM Review` ·
+Squad has no field (the project is the squad) · the B10 labels `ai-created` / `qa-found` are not Argus labels
+and are not sent.
+
+**5 · Attachments — MANDATORY on every bug, before the bug is announced anywhere.**
+
+| # | File | Naming |
+|---|---|---|
+| 1 | the **actual** screenshot showing the wrong result | `actual-<slug>.png` |
+| 2 | the **design / expected** frame it is compared against (when a design exists) | `design-<slug>.png` |
+| 3 | a **short screen recording** of the failing flow | `F-0N-<slug>.mp4` |
+
+Reference set for shape: `actual-add-section-modal-no-X.png`, `design-add-section-modal-with-X.png`,
+`F-01-no-x-close-icon.mp4`. **Never** `image1.png` / `video.webm`.
+
+- **The filer uploads them** (the spec's `attachments`); evidence added later goes up with
+  `npm run argus-attach -- <KEY> <files…>` (`--dry` first). Both read the attachment list back and download
+  every file to compare its bytes with disk — an HTTP 201 alone is not success.
+- **The claude.ai Argus connector cannot attach a file from disk** (its `add_attachment` takes base64 inside
+  the call or a public URL — [automation/argus/README.md](../../automation/argus/README.md)). Use the scripts.
+- Convert `.webm` → `.mp4` before attaching.
+- Prefer a **recording** over a lone screenshot when the defect is a multi-step flow or a state/DB
+  transition a single frame cannot convey. For BrowserStack runs the session video is a legitimate source.
+<!-- TODO(argus): Argus attachment links open without sign-in (automation/argus/README.md: "/raw needs no
+auth"). Decide whether the standard needs an explicit rule that no still or recording shows a credential,
+OTP or customer data. -->
+
+### 4.2 Golden rules
+
+- **One defect = one bug.** Never bundle ("Issue A / Issue B") — split.
+- **Specific Actual & Expected**, quoting exact on-screen strings.
+- **Severity/Priority live in the FIELDS only** — never restate them in any text field.
+- For mobile bugs the affected **platform(s) and locale(s)** must be explicit (the `[<combo>]` title prefix
+  plus the Platform field). Platform-specific failures read e.g. "Android only".
+- **Write only through the filer (§4.3).** It validates before any write, refuses a project outside the
+  team's allowlist, stops on a same-title duplicate, attaches the evidence and re-reads the bug. A bug
+  written any other way skips all of that.
+
+### 4.3 File it with the script, not by hand
+
+`npm run file-bug` (`automation/argus/file_bug.js`; Argus since 27 Dec 2026) encodes everything above: it
+validates the option values and the required set **before** any write, resolves the parent story and its
+project, checks the write allowlist (D11) and a same-title duplicate, creates the bug with every field, builds
+the description report, uploads each attachment and compares its bytes, then **re-reads the created bug and
+compares every intended value** so a silent omission cannot pass. The spec format is in the header of
+`automation/argus/file_bug.js`.
+
+```
+npm run file-bug -- --spec <bug.json> --dry                        # validate + preview, no write
+npm run file-bug -- --spec <bug.json>                              # file it, attach, read it back
+npm run file-bug -- --spec <bug.json> --update <KEY> [--attach]    # correct a filed bug (never refile)
+npm run file-bug -- --verify <KEY>                                 # audit an existing bug against this standard
+npm run argus-attach -- <KEY> <files…> --dry                       # evidence added later (then without --dry)
+npm run tracker -- set-parent <BUG-KEY> <STORY-KEY>                # a bug under the wrong story
+```
+
+**Always `--dry` first, and always read the verify output before telling anyone the bug is filed.**
+
+### 4.4 Jira-era: the B10 bug structure (history, until 27 Dec 2026)
+
+> **History — not an instruction.** Bugs filed before 27 Dec 2026 have this shape, and the Argus shape in
+> §4.1 is derived from it. Jira is retired: nothing writes to it, every Atlassian tool and endpoint is
+> blocked, and a Jira-era bug (`B10-<n>`) is read with `npm run tracker -- history <KEY>` (its Argus copy:
+> `npm run tracker -- where <KEY>`). Kept as written, apart from this banner.
+
+#### The five parts of a B10 bug
 
 **1 · Issue type + parent.** `Bug` is **issue type `10084`, a SUB-TASK** → always pass
 `parent` = the story key. Never a standalone issue.
@@ -291,20 +455,12 @@ Reference set for shape: `actual-add-section-modal-no-X.png`, `design-add-sectio
 - Prefer a **recording** over a lone screenshot when the defect is a multi-step flow or a state/DB
   transition a single frame cannot convey. For BrowserStack runs the session video is a legitimate source.
 
-### 4.2 Golden rules
+- (Golden rule of the Jira era) **Use REST v2** (`/rest/api/2/issue`) for create/update — v3 demands ADF for
+  `description`, v2 accepts plain strings and the textarea fields behave identically.
 
-- **One defect = one bug.** Never bundle ("Issue A / Issue B") — split.
-- **Specific Actual & Expected**, quoting exact on-screen strings.
-- **Severity/Priority live in the FIELDS only** — never restate them in any text field.
-- For mobile bugs the affected **platform(s) and locale(s)** must be explicit (the `[<combo>]` title prefix
-  plus the Platform field). Platform-specific failures read e.g. "Android only".
-- **Use REST v2** (`/rest/api/2/issue`) for create/update — v3 demands ADF for `description`, v2 accepts
-  plain strings and the textarea fields behave identically. (The MCP `createJiraIssue` also works for
-  create, but it cannot attach — so the script below is preferred end to end.)
+#### How B10 bugs were filed
 
-### 4.3 File it with the script, not by hand
-
-[`automation/file_jira_bug.js`](../../automation/file_jira_bug.js) encodes everything above: it validates
+[`automation/file_jira_bug.js`](../../automation/file_jira_bug.js) (now refuses with exit 3) encoded everything above: it validates
 the option values and the required set **before** calling Jira, creates the sub-task with all fields,
 uploads each attachment with the correct MIME type, then **re-reads the created issue and prints what
 actually landed** (fields + attachment list) so a silent omission cannot pass.

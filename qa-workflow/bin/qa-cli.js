@@ -11,8 +11,9 @@
  *   node qa-workflow/bin/qa-cli.js knowledge [<storyDir>] [--team <id>] [--surfaces a,b] [--json]
  *          # The knowledge plan: which files this session may read — core + surface packs + the team's
  *          #   domains (+ approved cross-domains) + the team context. Skills read THIS, never a hardcoded list.
- *   node qa-workflow/bin/qa-cli.js team-init <id> [--name ..] [--surfaces ..] [--web-squad ..] [--bs-project ..] …
- *          # ANY squad: writes teams/<id>.json with the org-wide values (B10, bug type 10084) filled in.
+ *   node qa-workflow/bin/qa-cli.js team-init <id> [--name ..] [--surfaces ..] [--tracker-projects BS] [--web-squad ..] [--bs-project ..] …
+ *          # ANY squad: writes teams/<id>.json with the org-wide values (B10, bug type 10084) filled in and the
+ *          #   Argus tracker block (tracker.projects etc., TODO unless given).
  *   node qa-workflow/bin/qa-cli.js domain-init <id> --owner <team> [--description ..] [--markers ..] [--terms ..]
  *          # A new product domain: folder + SKILL.md + rules file + knowledge.json entry + the owner's `domains`.
  *   node qa-workflow/bin/qa-cli.js knowledge-lint [teams/<id> | qa-workflow/domains/<id>] [--team <id>] [--json]
@@ -25,7 +26,14 @@
  *   node qa-workflow/bin/qa-cli.js cross-domain <storyDir> <domain> --by "<operator>" --reason "<why>"
  *          # Operator-approved read of ANOTHER team's domain for this story. Without it, `record` refuses
  *          #   that domain and `complete-check` reports domain-out-of-team.
- *   node qa-workflow/bin/qa-cli.js fingerprint-jira <storyDir>            # issue JSON on stdin
+ *   node qa-workflow/bin/qa-cli.js fingerprint <storyDir> [--snapshot <file>]   # D4: story snapshot from
+ *          #   `npm run tracker -- snapshot <KEY> --out <file>` (or on stdin) → sources.tracker + the tracker block
+ *   node qa-workflow/bin/qa-cli.js tracker-link <storyDir> (--argus <KEY> | --prd <n>) [--id n] [--imported-from <JIRA-KEY>]
+ *          # D4: point a story (a Jira-era B10 folder keeps its name) at its Argus item.
+ *   node qa-workflow/bin/qa-cli.js rebaseline <storyDir> --by "<operator>" --reason "<why>"
+ *          # D4: move a Jira-era story's provenance to the tracker ONCE, after checking Argus against the archive.
+ *          #   Only artifacts current against the last Jira fingerprint move; stale ones stay stale. Recorded with a name.
+ *   node qa-workflow/bin/qa-cli.js fingerprint-jira <storyDir>            # LEGACY: an archived Jira issue JSON on stdin
  *   node qa-workflow/bin/qa-cli.js fingerprint-figma <storyDir> --file <key> --nodes 1:1,1:2 [--version v] [--frames <sha256>] [--last <iso>]
  *   node qa-workflow/bin/qa-cli.js checksum <file>
  *   node qa-workflow/bin/qa-cli.js branch-check <storyDir> [TICKET] [--repos a,b] [--year 2026]
@@ -90,14 +98,14 @@
  *          #   (a FRAME exports as-is; a SECTION explodes into child frames). Prints a manifest + framesHash; with
  *          #   --story it also writes sources.figma (fileKey/nodeIds/framesHash) into qa-state.json. Token: FIGMA_API_TOKEN or automation/config/figma.js.
  *
- * Jira issue JSON (stdin for fingerprint-jira / reconcile):
+ * reconcile stdin: a story snapshot (story-snapshot/1, D4) or a legacy archived Jira issue JSON:
  *   { "updated": "<iso>", "summary": "...", "description": "...", "ac": "...", "comments": [ {"id":1,"body":"..."} ] }
  */
 
 const fs = require('fs');
 const path = require('path');
 const qs = require('../lib/qa-state');
-const { fingerprintJira, fingerprintFigma, fileChecksum } = require('../lib/freshness/fingerprint');
+const { fingerprintJira, fingerprintTracker, fingerprintFigma, fileChecksum } = require('../lib/freshness/fingerprint');
 const { reconcile } = require('../lib/freshness/reconcile');
 const { loadGenerators, loadDomains, pickDomains } = require('../lib/freshness/generators');
 
@@ -134,6 +142,10 @@ function parseFlags(argv) {
 }
 const csv = (v) => (typeof v === 'string' && v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
 function die(msg) { process.stderr.write('qa-cli: ' + msg + '\n'); process.exit(2); }
+/** The story source a state is fingerprinted against: the tracker (Argus, D4) or the legacy Jira one. */
+const storySource = (state) => (state && state.sources && (state.sources.tracker || state.sources.jira)) || null;
+const ARGUS_KEY_RE = /^[A-Z][A-Z0-9]{0,9}-[0-9]+$/;
+const JIRA_KEY_RE = /^[A-Z][A-Z0-9]+-[0-9]+$/;
 
 // --- Run-integrity constants (added 2026-07-29, root cause analysis of B10-56717) --------------
 /**
@@ -367,9 +379,75 @@ async function main() {
       process.stdout.write(file + '\n');
       break;
     }
+    case 'fingerprint': {
+      // D4: fingerprint the story from its tracker snapshot (npm run tracker -- snapshot <KEY> --out <file>).
+      const [dir] = positional;
+      if (!dir) die('fingerprint <storyDir> [--snapshot <story-snapshot.json>]  (or the snapshot JSON on stdin)');
+      const raw = flags.snapshot ? fs.readFileSync(String(flags.snapshot), 'utf8') : readStdin();
+      const snap = JSON.parse(raw || '{}');
+      if (snap.schema !== 'story-snapshot/1' || !snap.ref || !snap.ref.key) die('not a story snapshot (expected schema story-snapshot/1 with ref.key)');
+      const state = loadOrInit(dir, snap.ref.key);
+      if (state.tracker && state.tracker.key !== snap.ref.key) die(`this story is linked to ${state.tracker.key}, not ${snap.ref.key} (tracker-link changes it)`);
+      const fp = fingerprintTracker(snap);
+      state.sources = state.sources || {};
+      state.sources.tracker = fp;
+      state.tracker = { platform: 'argus', kind: snap.ref.kind === 'prd' ? 'prd' : 'issue', key: snap.ref.key, id: Number.isInteger(snap.ref.id) ? snap.ref.id : null,
+        project: snap.ref.project || null, url: snap.ref.url || null,
+        importedFrom: (state.tracker && state.tracker.importedFrom) || (snap.jira && snap.jira.key) || null };
+      qs.save(dir, state);
+      process.stdout.write(JSON.stringify(fp) + '\n');
+      break;
+    }
+    case 'tracker-link': {
+      // D4: point a story (e.g. a Jira-era B10 folder) at its Argus item. The folder keeps its name.
+      const [dir] = positional;
+      if (!dir || (!flags.argus === !flags.prd)) die('tracker-link <storyDir> (--argus <KEY> | --prd <n>) [--id <n>] [--imported-from <JIRA-KEY>]');
+      // A Jira-era story may have been imported as a PRD (B10-57635 → PRD 233): --prd links it to that.
+      const isPrd = !!flags.prd;
+      if (isPrd && !/^[0-9]+$/.test(String(flags.prd))) die(`not a PRD id: ${flags.prd}`);
+      const key = isPrd ? `PRD ${Number(flags.prd)}` : String(flags.argus);
+      if (!isPrd && !ARGUS_KEY_RE.test(key)) die(`not an Argus key: ${key}`);
+      if (flags['imported-from'] && !JIRA_KEY_RE.test(String(flags['imported-from']))) die(`not a Jira key: ${flags['imported-from']}`);
+      const state = qs.load(dir);
+      if (!state) die('no qa-state.json in ' + dir + ' (run init first)');
+      state.tracker = { platform: 'argus', kind: isPrd ? 'prd' : 'issue', key,
+        id: isPrd ? Number(flags.prd) : flags.id ? Number(flags.id) : (state.tracker && state.tracker.key === key ? state.tracker.id : null),
+        project: isPrd ? null : key.split('-')[0], url: (state.tracker && state.tracker.key === key && state.tracker.url) || null,
+        importedFrom: flags['imported-from'] ? String(flags['imported-from']) : (state.tracker && state.tracker.importedFrom) || null };
+      qs.save(dir, state, { validate: !!storySource(state) });
+      process.stdout.write(JSON.stringify(state.tracker, null, 2) + '\n');
+      break;
+    }
+    case 'rebaseline': {
+      // D4: a Jira-era story moves its provenance to the tracker ONCE, by an operator, after checking that the
+      // Argus content matches the archived Jira content. Artifacts that were current against the last Jira
+      // fingerprint get derivedFrom.tracker = the tracker hash; anything already stale stays stale.
+      const [dir] = positional;
+      if (!dir || !flags.by || !flags.reason) die('rebaseline <storyDir> --by "<operator>" --reason "<why>"');
+      const state = qs.load(dir);
+      if (!state) die('no qa-state.json in ' + dir);
+      const tr = state.sources && state.sources.tracker, jr = state.sources && state.sources.jira;
+      if (!tr || !jr) die('rebaseline needs both a legacy sources.jira and a sources.tracker fingerprint (run `fingerprint` with the story snapshot first)');
+      const moved = [], skipped = [];
+      for (const [key, rec] of Object.entries(state.artifacts || {})) {
+        const df = rec.derivedFrom || {};
+        if (df.jira == null) continue;
+        if (df.jira === jr.hash) { rec.derivedFrom = { ...df, tracker: tr.hash }; moved.push(key); }
+        else skipped.push({ key, why: 'already stale against the last Jira fingerprint' });
+      }
+      state.rebaselines = state.rebaselines || [];
+      const entry = { at: new Date().toISOString(), by: String(flags.by), reason: String(flags.reason),
+        from: { platform: 'jira', hash: jr.hash }, to: { platform: tr.platform, key: tr.key, hash: tr.hash }, artifacts: moved, skipped };
+      state.rebaselines.push(entry);
+      qs.save(dir, state);
+      process.stdout.write(JSON.stringify(entry, null, 2) + '\n');
+      break;
+    }
     case 'fingerprint-jira': {
       const [dir] = positional;
       if (!dir) die('fingerprint-jira <storyDir>  (issue JSON on stdin)');
+      process.stderr.write('qa-cli: Jira is retired (D4). fingerprint-jira only records a legacy fingerprint from an ARCHIVED '
+        + 'issue JSON; for a live story use: npm run tracker -- snapshot <KEY> --out <file> && qa-cli fingerprint <storyDir> --snapshot <file>\n');
       const issue = JSON.parse(readStdin() || '{}');
       const fp = fingerprintJira(issue);
       const state = loadOrInit(dir);
@@ -390,9 +468,9 @@ async function main() {
         framesHash: flags.frames || undefined,
       };
       const state = loadOrInit(dir);
-      state.sources = state.sources || { jira: null };
+      state.sources = state.sources || {};
       state.sources.figma = figma;
-      qs.save(dir, state, { validate: false }); // jira may not be set yet during authoring
+      qs.save(dir, state, { validate: false }); // the story source may not be set yet during authoring
       process.stdout.write(fingerprintFigma(figma) + '\n');
       break;
     }
@@ -410,7 +488,12 @@ async function main() {
       const state = loadOrInit(dir);
       const derivedFrom = {};
       for (const s of csv(flags['derive-sources'])) {
-        if (s === 'jira' && state.sources && state.sources.jira) derivedFrom.jira = state.sources.jira.hash;
+        if (s === 'tracker' && state.sources && state.sources.tracker) derivedFrom.tracker = state.sources.tracker.hash;
+        else if (s === 'jira' && state.sources && state.sources.jira && !state.sources.tracker) derivedFrom.jira = state.sources.jira.hash;
+        else if (s === 'jira' && state.sources && state.sources.tracker) {
+          process.stderr.write('qa-cli: --derive-sources jira → tracker (this story is fingerprinted from Argus; Jira is retired)\n');
+          derivedFrom.tracker = state.sources.tracker.hash;
+        }
         else if (s === 'figma' && state.sources && state.sources.figma) derivedFrom.figma = fingerprintFigma(state.sources.figma);
         else die('cannot derive from source "' + s + '" (fingerprint it first)');
       }
@@ -655,15 +738,17 @@ async function main() {
     }
     case 'team-init': {
       // Any squad bootstraps the same way: a profile with the org-wide values filled in (B10, bug type
-      // 10084) and the squad's own values from flags or TODO (the doctor then asks for each TODO).
+      // 10084), the Argus tracker block, and the squad's own values from flags or TODO (the doctor then asks for each TODO).
       const [id] = positional;
-      if (!id) die('team-init <id> [--name "<Squad>"] [--surfaces web,mobile,backend] [--domains a,b] [--web-squad ..] [--web-components ..] [--mobile-squad ..] [--mobile-components ..] [--bs-project PR-n] [--bs-numeric-project n] [--bs-folder n]');
+      if (!id) die('team-init <id> [--name "<Squad>"] [--surfaces web,mobile,backend] [--domains a,b] [--tracker-projects BS] [--story-projects MA,CA] [--web-tracker-components ..] [--mobile-tracker-components ..] [--live-prd n] [--web-squad ..] [--web-components ..] [--mobile-squad ..] [--mobile-components ..] [--bs-project PR-n] [--bs-numeric-project n] [--bs-folder n]');
       const { initTeam } = require('../lib/knowledge/scaffold');
       let r;
       try {
         r = initTeam(id, { name: flags.name, surfaces: flags.surfaces, domains: flags.domains, webSquad: flags['web-squad'], webComponents: flags['web-components'],
           mobileSquad: flags['mobile-squad'], mobileComponents: flags['mobile-components'], bsProject: flags['bs-project'],
-          bsNumericProject: flags['bs-numeric-project'], bsFolder: flags['bs-folder'] });
+          bsNumericProject: flags['bs-numeric-project'], bsFolder: flags['bs-folder'],
+          trackerProjects: flags['tracker-projects'], storyProjects: flags['story-projects'], webTrackerComponents: flags['web-tracker-components'],
+          mobileTrackerComponents: flags['mobile-tracker-components'], livePrdId: flags['live-prd'] });
       } catch (e) { die(e.message); }
       process.stdout.write(JSON.stringify({ created: path.relative(REPO_ROOT, r.file), todo: r.todo }, null, 2) + '\n');
       process.stderr.write(`next: set  team: '${id}'  in credentials.local.js (or QA_TEAM=${id}), fill any TODO, then run team onboarding\n`
@@ -771,7 +856,7 @@ async function main() {
       if (!state.team) die('this story has no team recorded (a legacy qa-state.json) — run: qa-cli.js init <storyDir> <TICKET> --team <id>');
       state.crossDomains = state.crossDomains || {};
       state.crossDomains[domain] = { approvedBy: String(flags.by), reason: String(flags.reason), at: new Date().toISOString() };
-      qs.save(dir, state, { validate: !!(state.sources && state.sources.jira) });
+      qs.save(dir, state, { validate: !!storySource(state) });
       process.stdout.write(JSON.stringify({ team: state.team, crossDomain: domain, ...state.crossDomains[domain] }, null, 2) + '\n');
       break;
     }
@@ -1075,8 +1160,11 @@ async function main() {
       if (!state) die('no qa-state.json in ' + dir);
 
       const stdin = readStdin().trim();
-      const liveJira = stdin ? fingerprintJira(JSON.parse(stdin)).hash
-        : (state.sources && state.sources.jira && state.sources.jira.hash) || null;
+      const input = stdin ? JSON.parse(stdin) : null;
+      // stdin: a story snapshot (D4, the tracker) or a legacy archived Jira issue JSON; none = the stored hash.
+      const liveSource = input && input.schema === 'story-snapshot/1' ? { tracker: { hash: fingerprintTracker(input).hash } }
+        : input ? { jira: { hash: fingerprintJira(input).hash } }
+          : { tracker: { hash: (storySource(state) || {}).hash || null } };
       const liveFigma = flags['figma-file']
         ? fingerprintFigma({ fileKey: flags['figma-file'], nodeIds: csv(flags['figma-nodes']), version: flags['figma-version'], framesHash: flags['figma-frames'] })
         : (state.sources && state.sources.figma ? fingerprintFigma(state.sources.figma) : null);
@@ -1090,7 +1178,7 @@ async function main() {
       if (lock) opts.generators = currentGenerators();
       const liveDomains = lock ? currentDomains() : {};
 
-      const plan = reconcile(state, { jira: { hash: liveJira }, figma: liveFigma, domains: liveDomains }, qs.makeIo(dir), opts);
+      const plan = reconcile(state, { ...liveSource, figma: liveFigma, domains: liveDomains }, qs.makeIo(dir), opts);
       plan.lock = lock ? { generators: opts.generators, domains: Object.fromEntries(Object.entries(liveDomains).map(([k, v]) => [k, v.version])) } : 'ignored';
 
       if (flags['apply-modified'] && plan.modified.length) {
@@ -1238,7 +1326,7 @@ async function main() {
 
       if (flags.story && framesHash) {
         const state = loadOrInit(String(flags.story), flags.ticket);
-        state.sources = state.sources || { jira: null };
+        state.sources = state.sources || {};
         state.sources.figma = { fileKey, nodeIds: manifest.map((m) => m.id), framesHash };
         qs.save(String(flags.story), state, { validate: false });
       }

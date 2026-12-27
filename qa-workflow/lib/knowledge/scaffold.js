@@ -4,7 +4,9 @@
  * Scaffolding so ANY squad bootstraps the same way — no hand-edited JSON, no forgotten registry entry.
  *
  *   initTeam(id, opts)     teams/<id>.json with the org-wide values filled in (Jira B10 + bug type 10084 —
- *                          operator decision D-15) and everything squad-specific either from opts or TODO.
+ *                          operator decision D-15; Jira is legacy since 27 Dec 2026) and everything squad-specific,
+ *                          including the Argus `tracker` block (same shape as teams/_template.json), either from
+ *                          opts or TODO.
  *   initDomain(id, opts)   qa-workflow/domains/<id>/ (SKILL.md with a version, so `record` accepts the domain;
  *                          a provenance-headed business-rules.md) + its entry in knowledge.json + the owner
  *                          team's `domains`.
@@ -57,12 +59,19 @@ function initTeam(id, opts = {}) {
   const surfaces = list(opts.surfaces);
   const bad = surfaces.filter((s) => !team.SURFACES.includes(s));
   if (bad.length) throw new ScaffoldError(`unknown surface(s): ${bad.join(', ')} (allowed: ${team.SURFACES.join(', ')})`);
+  // Argus keys are checked by team.js itself (trackerProfile), so the scaffold cannot write a key the loader refuses.
+  const notArgus = (k) => { try { team.trackerProfile({ id, tracker: { projects: [k] } }); return false; } catch (_) { return true; } };
+  const badKeys = [...list(opts.trackerProjects), ...list(opts.storyProjects)].filter(notArgus);
+  if (badKeys.length) throw new ScaffoldError(`not an Argus project key: ${badKeys.join(', ')} (capital letters and digits, e.g. BS)`);
+  if (opts.livePrdId != null && opts.livePrdId !== '' && !/^\d+$/.test(String(opts.livePrdId))) {
+    throw new ScaffoldError(`--live-prd must be the numeric id of the live-bugs PRD (e.g. 219), got "${opts.livePrdId}"`);
+  }
   const domains = list(opts.domains);
   const known = team.knownDomains();
   const unknown = domains.filter((d) => !known.includes(d));
   if (unknown.length) throw new ScaffoldError(`unknown domain(s): ${unknown.join(', ')} (known: ${known.join(', ')}). Create yours with domain-init after the team exists.`);
   const profile = {
-    _doc: `Team ${opts.name || id}. Created with \`qa-cli.js team-init\`. Jira project and bug type are org-wide (every squad files in B10 — D-15). Replace any TODO; see teams/_template.json for where each value comes from. Commit this file so your squad shares it.`,
+    _doc: `Team ${opts.name || id}. Created with \`qa-cli.js team-init\`. The tracker is Argus: tracker.projects are your squad's Argus project keys. The jira block is legacy (Jira retired 27 Dec 2026) and only keeps B10-era keys resolving. Replace any TODO; see teams/_template.json for where each value comes from. Commit this file so your squad shares it.`,
     id,
     name: opts.name || id,
     jira: {
@@ -73,6 +82,16 @@ function initTeam(id, opts = {}) {
         mobile: { squad: orTodo(opts.mobileSquad), components: orTodo(opts.mobileComponents) },
         labels: ORG.labels,
         environment: ORG.environment,
+      },
+    },
+    // Same shape as teams/_template.json's tracker block (D4): team.js trackerProfile()/checkWritable() read it.
+    tracker: {
+      platform: 'argus',
+      projects: orTodo(opts.trackerProjects),
+      storyProjects: list(opts.storyProjects),
+      bug: {
+        components: { web: orTodo(opts.webTrackerComponents), mobile: orTodo(opts.mobileTrackerComponents) },
+        livePrdId: opts.livePrdId != null && opts.livePrdId !== '' ? Number(opts.livePrdId) : 'TODO',
       },
     },
     browserstack: {

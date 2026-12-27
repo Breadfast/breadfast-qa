@@ -13,7 +13,8 @@ external dependency is the Java/Appium framework used for automation generation,
 configurable (`QA_FRAMEWORK_PATH` → [`automation/config/framework.js`](automation/config/framework.js))
 and which reports a clear "not found" rather than assuming a drive letter.
 
-**Per-story artifacts are not committed.** A story folder (`<TICKET>/`) is created at the repo root
+**Per-story artifacts are not committed.** A story folder (`<TICKET>/`, e.g. `BS-31/` for an Argus story;
+Jira-era folders keep their `B10-<n>/` names) is created at the repo root
 during a run and is gitignored — requirements analysis, Figma captures, test cases, execution
 reports, screenshots, evidence and defects all stay local to whoever ran the story. Reusable
 tooling belongs in `automation/`; story data does not belong in git.
@@ -28,7 +29,7 @@ git clone https://github.com/Breadfast/QA_Automation_Framework.git projects   # 
 cd breadfast-qa && npm run setup            # installs, creates your credentials file, asks your team
 ```
 Then open this folder in Claude Code and type **`/qa-setup`**. Claude asks for everything still missing
-(credentials, Jira/Figma sign-in, your squad's values, onboarding) in one batch. **You can skip any of it**:
+(credentials including your Argus API key, Figma sign-in, your squad's values, onboarding) in one batch. **You can skip any of it**:
 nothing blocks, and a skipped item is asked for again right before the step that needs it. Or go straight to
 `/qa-shift-left`, `/qa-validate` or `/qa-full` — the same questions come first.
 

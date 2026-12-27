@@ -96,17 +96,21 @@ re-runnable and flake-free. Two inherited `BaseWebPage` helpers are unusable aga
    (§9.13 — this is where duplication actually enters, and the class-level check does not see it).
    State the **fixture strategy** here too: which record each case runs against, discovered by which
    property, and — for any id you plan to hardcode — what makes that record curated (§9.15).
-3. **Author the story test class** `B10_<id>_<Feature>Tests extends BaseTest` in the matching module
+3. **Author the story test class** `<PROJECT>_<n>_<Feature>Tests extends BaseTest` (D1: an Argus story `BS-<n>` →
+   `BS_<n>_<Feature>Tests`; a Jira-era story keeps `B10_<id>_<Feature>Tests`) in the matching module
    package — one `@Test` per automatable BrowserStack case, `@TmsLink("TC-xxxx")` binding,
    `description` = exact BrowserStack title verbatim; new page objects/screens per module contracts
-   (mobile: BaseTest wiring per mobile-native-framework.md); story suite XML `b10-<id>-tests.xml`.
+   (mobile: BaseTest wiring per mobile-native-framework.md); story suite XML `<project>-<n>-tests.xml`, key
+   lowercase (`bs-<n>-tests.xml`; Jira-era `b10-<id>-tests.xml`).
+   The framework's checkstyle `TypeName` suppression still matches `B10_` classes only, so a `BS_<n>_…Tests` class
+   fails `mvn -q test-compile`: until the framework owners adopt the Argus-key pattern (D8; a prepared change is with them), automation for a new Argus-keyed story waits: ask the operator to record it with `qa-cli.js defer <storyDir> automation --by "<operator>" --reason "D8: the framework does not accept BS_<n> classes yet"` (a deferral is the operator's call, never self-granted), and run the manual pass as usual. Never widen the suppression from a story branch.
 4. **Automate all generated cases**; declare non-automatable ones with a reason in the story
    `automation/README.md` traceability table; write `framework-reference.md` (reuse map).
 5. **Validate:** `mvn -q test-compile` green (compile + checkstyle), then RUN the suite
-   (`mvn test -Dtest=B10_<id>_<Feature>Tests` — `-DsuiteXmlFile` is ignored by this pom) and triage
+   (`mvn test -Dtest=<PROJECT>_<n>_<Feature>Tests` — `-DsuiteXmlFile` is ignored by this pom) and triage
    every failure into test bug / real product defect / vacuous pass. Open the auto-captured
-   `resources/screenshots/` image first. Cross-check that each open Jira bug subtask on the story
-   maps to a test. Never recompile while a run is in flight.
+   `resources/screenshots/` image first. Cross-check that each open bug sub-task on the story (the
+   `children` of `npm run tracker -- snapshot <KEY>`) maps to a test. Never recompile while a run is in flight.
    ⚠️ **An all-green run is not evidence the tests work.** Before calling step 5 done, walk the
    assertions and name what would turn each one red (§9.14) — a suite has shipped fully green with
    tests that could not fail and assertions satisfied by an empty read.

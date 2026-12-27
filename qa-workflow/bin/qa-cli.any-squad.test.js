@@ -60,11 +60,18 @@ for (const s of SQUADS) {
     // 1. Team profile — org-wide values pre-filled, squad values from flags.
     const created = JSON.parse(ok(null, ['team-init', s.id, '--name', s.name, '--surfaces', s.surfaces,
       '--web-squad', `${s.name} Web`, '--web-components', `${s.name} Dashboard`, '--mobile-squad', `${s.name} App`,
-      '--mobile-components', `${s.name} App`, '--bs-project', 'PR-77', '--bs-numeric-project', '777', '--bs-folder', '7']));
+      '--mobile-components', `${s.name} App`, '--bs-project', 'PR-77', '--bs-numeric-project', '777', '--bs-folder', '7',
+      '--tracker-projects', 'GR', '--story-projects', 'MA', '--web-tracker-components', `${s.name} Dashboard`,
+      '--mobile-tracker-components', `${s.name} App`, '--live-prd', '300']));
     assert.deepEqual(created.todo, []);
     const profile = JSON.parse(fs.readFileSync(path.join(ROOT, 'teams', `${s.id}.json`), 'utf8'));
     assert.equal(profile.jira.projectKey, 'B10');
     assert.equal(profile.jira.bugIssueTypeId, '10084');
+    // The Argus tracker block has the template's shape, and team.js reads it as written.
+    assert.deepEqual(profile.tracker, { platform: 'argus', projects: ['GR'], storyProjects: ['MA'],
+      bug: { components: { web: [`${s.name} Dashboard`], mobile: [`${s.name} App`] }, livePrdId: 300 } });
+    const team = require(path.join(ROOT, 'automation/config/team.js'));
+    assert.deepEqual(team.trackerProfile({ ...profile, id: s.id }).storyProjects, ['GR', 'MA']);
 
     // 2. Not onboarded → the doctor asks for onboarding first (it never blocks).
     const before = teamContextRow(doctor(s.id));
@@ -130,8 +137,22 @@ test('after all squads onboard: Card is unchanged, squads are isolated from each
   assert.match(leak.stdout, new RegExp(`domain:${a.id}`));
 });
 
+test('team-init writes the tracker block with the template\'s shape, TODO where no value was given', () => {
+  const out = JSON.parse(ok(null, ['team-init', 'bare-squad']));
+  const profile = JSON.parse(fs.readFileSync(path.join(ROOT, 'teams', 'bare-squad.json'), 'utf8'));
+  const template = JSON.parse(fs.readFileSync(path.join(ROOT, 'teams', '_template.json'), 'utf8'));
+  assert.deepEqual(profile.tracker, template.tracker);
+  for (const f of ['tracker.projects', 'tracker.bug.components.web', 'tracker.bug.components.mobile', 'tracker.bug.livePrdId']) {
+    assert.ok(out.todo.includes(f), `${f} should be reported as TODO`);
+  }
+  fs.rmSync(path.join(ROOT, 'teams', 'bare-squad.json'));
+});
+
 test('team-init and domain-init refuse unsafe input', () => {
   assert.match(run(null, ['team-init', 'Bad Squad']).stderr, /lowercase/);
+  assert.match(run(null, ['team-init', 'x2', '--tracker-projects', 'bs']).stderr, /not an Argus project key: bs/);
+  assert.match(run(null, ['team-init', 'x3', '--story-projects', 'MA,ma-1']).stderr, /not an Argus project key: ma-1/);
+  assert.match(run(null, ['team-init', 'x4', '--live-prd', 'Q4']).stderr, /numeric id/);
   assert.match(run(null, ['team-init', 'card-core']).stderr, /already exists/);
   assert.match(run(null, ['team-init', 'x1', '--surfaces', 'tv']).stderr, /unknown surface/);
   assert.match(run(null, ['domain-init', 'card', '--owner', 'card-core']).stderr, /already registered/);

@@ -15,6 +15,9 @@
  *     "name": "B10-61986 — Create a BPay Notification Card (Dashboard) — Manual Execution",
  *     "description": "Manual execution of the approved suite, web + English, <date/time>, on <build> …",
  *     "cases": [ { "tc": "TC-61249", "status": "passed|failed|skipped|blocked|retest", "description": "…", "issues": ["B10-63594"] } ] }
+ *   `story` and `issues` take Jira-era keys (B10-<n>) or Argus keys (BS-31, BS-414). Only Jira-era keys are sent in
+ *   BrowserStack's `issues`; Argus keys are left out, with one line saying so, until open item A8 confirms
+ *   BrowserStack accepts them (automation/browserstack/tm_issues.js). An existing run is never edited for this.
  *
  * --project defaults to the selected team profile's `browserstack.project` (teams/<team>.json).
  * Idempotent by run name (an existing run of that name is reused and its results re-posted).
@@ -29,6 +32,7 @@ const path = require('path');
 const REPO = path.join(__dirname, '..', '..');
 const creds = require(path.join(REPO, 'automation/config/credentials.js'));
 const team = require(path.join(REPO, 'automation/config/team.js'));
+const { splitIssues, omittedNotice } = require(path.join(REPO, 'automation/browserstack/tm_issues.js'));
 
 const args = process.argv.slice(2);
 const flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
@@ -49,6 +53,11 @@ const api = async (method, url, body) => {
   return { ok: r.ok, status: r.status, json, text };
 };
 const tally = (list) => list.reduce((t, s) => ({ ...t, [s]: (t[s] || 0) + 1 }), {});
+// `issues`: Jira-era keys as before; Argus keys left out until A8 (one line, printed once below).
+const PROFILE = team.tryLoadTeam();
+const RUN_ISSUES = splitIssues([...new Set([SPEC.story, ...SPEC.cases.flatMap((c) => c.issues || [])])], PROFILE);
+const resultIssues = (c) => splitIssues([SPEC.story, ...(c.issues || [])], PROFILE).issues;
+const OMITTED = RUN_ISSUES.omitted; // the run's set is the union of the story and every case's keys
 
 async function findRun() {
   for (let p = 1; p <= 20; p += 1) {
@@ -72,6 +81,7 @@ async function readAttached(run) {
 (async () => {
   const ids = SPEC.cases.map((c) => c.tc);
   const want = tally(SPEC.cases.map((c) => c.status));
+  if (OMITTED.length) console.log(omittedNotice(OMITTED));
   if (DRY) { console.log(`would record "${SPEC.name}" in ${PROJECT}: ${ids.length} cases ${JSON.stringify(want)}`); return; }
   let run = await findRun();
   if (run) console.log(`reusing ${run}`);
@@ -79,14 +89,14 @@ async function readAttached(run) {
     const r = await api('POST', `${TM}/projects/${PROJECT}/test-runs`, { test_run: {
       name: SPEC.name, description: SPEC.description, run_state: 'new_run', assignee: user,
       tags: ['ai-created', SPEC.story, 'manual-execution', 'platform-web'],
-      issues: [...new Set([SPEC.story, ...SPEC.cases.flatMap((c) => c.issues || [])])], test_cases: ids, include_all: false } });
+      issues: RUN_ISSUES.issues, test_cases: ids, include_all: false } });
     if (!r.ok) throw new Error(`run creation failed: ${r.status} ${r.text.slice(0, 300)}`);
     const j = (r.json && (r.json.test_run || (r.json.data && r.json.data.test_run))) || r.json;
     run = j.identifier || j.id; console.log(`created ${run}`);
   }
   for (const c of SPEC.cases) {
     const res = await api('POST', `${TM}/projects/${PROJECT}/test-runs/${run}/results`, { results: [{
-      test_result: { status: c.status, description: c.description, issues: [SPEC.story, ...(c.issues || [])] }, test_case_id: c.tc }] });
+      test_result: { status: c.status, description: c.description, issues: resultIssues(c) }, test_case_id: c.tc }] });
     console.log(`  ${res.ok ? '+' : '!'} ${c.tc} ${res.ok ? c.status : res.status + ' ' + res.text.slice(0, 160)}`);
   }
   let attached = [];

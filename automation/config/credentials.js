@@ -11,7 +11,7 @@
  * This file contains NO secrets and is safe to commit.
  * A colleague who clones the repo runs:
  *   cp automation/config/credentials.local.example.js automation/config/credentials.local.js
- * then fills in their own Jira API token + BrowserStack login.
+ * then fills in their own Argus API key + BrowserStack login.
  */
 
 let local = {};
@@ -30,16 +30,33 @@ const required = (val, label, hint) => {
   return val;
 };
 
+/** The error every Jira accessor throws since the 27 Dec 2026 cutover (D4). */
+const jiraRetired = () => Object.assign(new Error('Jira is retired (27 Dec 2026): the tracker is Argus. '
+  + 'Use the Argus workflow (automation/argus/, npm run argus-attach). Jira history: JIRA-ARCHIVE-20261227/.'), { code: 'JIRA_RETIRED' });
+
 module.exports = {
+  // RETIRED 27 Dec 2026 (D4): no active workflow may call Jira. The accessors that would build a request
+  // throw instead of returning a token, so a leftover Jira call fails loudly rather than reaching Jira.
+  // Jira history is read from JIRA-ARCHIVE-20261227/ and from Argus's Jira blocks, never from Jira.
+  // baseUrl stays only to print links to historical tickets; it is never used for a request.
   jira: {
-    baseUrl: pick('JIRA_BASE_URL', 'jiraBaseUrl') || 'https://breadfast.atlassian.net',
-    cloudId: pick('JIRA_CLOUD_ID', 'cloudId') || 'breadfast.atlassian.net',
-    email()    { return required(pick('JIRA_EMAIL', 'jiraEmail'), 'Jira email',
-      'Set env JIRA_EMAIL or jiraEmail in credentials.local.js'); },
-    apiToken() { return required(pick('JIRA_API_TOKEN', 'jiraApiToken'), 'Jira API token',
-      'Create one at https://id.atlassian.com/manage-profile/security/api-tokens, then set env JIRA_API_TOKEN or jiraApiToken in credentials.local.js'); },
-    /** Basic auth header for the Jira Cloud REST API (e.g. attachments the MCP cannot do). */
-    authHeader() { return 'Basic ' + Buffer.from(`${this.email()}:${this.apiToken()}`).toString('base64'); },
+    retired: true,
+    baseUrl: 'https://breadfast.atlassian.net',
+    email() { throw jiraRetired(); },
+    apiToken() { throw jiraRetired(); },
+    authHeader() { throw jiraRetired(); },
+  },
+
+  // Argus, the tracker that took over from Jira for new bugs (2026-12-23). Its REST API lives on
+  // argus-api.breadfast.app; the web app on argus.breadfast.app sits behind Google IAP and is not
+  // usable from a script. Auth = a PERSONAL API key in the `x-api-key` header, with its owner's
+  // permissions. API reference: <apiBase>/docs (OpenAPI JSON at <apiBase>/docs/json).
+  argus: {
+    apiBase: pick('ARGUS_API_BASE', 'argusApiBase') || 'https://argus-api.breadfast.app',
+    webBase: pick('ARGUS_WEB_BASE', 'argusWebBase') || 'https://argus.breadfast.app',
+    apiKey() { return required(pick('ARGUS_API_KEY', 'argusApiKey'), 'Argus API key',
+      'Create a personal key at https://argus.breadfast.app/account/api-keys (it is shown once), then set env ARGUS_API_KEY or argusApiKey in credentials.local.js'); },
+    headers() { return { 'x-api-key': this.apiKey() }; },
   },
 
   browserstack: {
