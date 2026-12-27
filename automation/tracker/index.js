@@ -21,6 +21,7 @@
 const { createArgus, ArgusError } = require('../argus');
 const { createHistory } = require('./history');
 const { buildSnapshot, buildPrdSnapshot } = require('./snapshot');
+const { fetchAttachments } = require('./attachments');
 const verify = require('../argus/verify');
 const team = require('../config/team');
 
@@ -161,7 +162,7 @@ function createTracker(opts = {}) {
     return verify.result(ref, verify.diffIssue(fresh, { parentId: parent.id }), { parent: pref });
   }
 
-  return {
+  const api = {
     platform: 'argus',
     whoami: () => argus.requireAuth(),
     getItem: (key) => argus.getIssue(key),
@@ -187,6 +188,9 @@ function createTracker(opts = {}) {
     removeAttachment,
     argus,
   };
+  /** Download an issue's (and its PRD's) attachments into outDir, read what can be read, write manifest.json. */
+  api.attachments = (key, o = {}) => fetchAttachments(api, key, o);
+  return api;
 }
 
 module.exports = { createTracker };

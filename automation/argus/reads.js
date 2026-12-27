@@ -83,10 +83,16 @@ function createReads(client, opts = {}) {
     return out.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   }
 
-  /** [{ id, filename, contentType, sizeBytes, createdAt, url }]. Download URLs are public: never share them. */
+  /**
+   * Argus answers with a RELATIVE download path ("/attachments/<id>/raw"); fetch() cannot use it as it is.
+   * Resolve it against the API base so every consumer gets a URL it can download.
+   */
+  const resolveUrl = (u) => { try { return new URL(u, client.apiBase + '/').href; } catch { return u; } };
+  const absolute = (list) => (Array.isArray(list) ? list : []).map((a) => (a && a.url ? { ...a, url: resolveUrl(a.url) } : a));
+
+  /** [{ id, filename, contentType, sizeBytes, createdAt, url }], url absolute. Download URLs are public: never share them. */
   async function listAttachments(issueId) {
-    const r = await client.get(`/issues/${Number(issueId)}/attachments`);
-    return Array.isArray(r) ? r : [];
+    return absolute(await client.get(`/issues/${Number(issueId)}/attachments`));
   }
 
   /** Issue links: [{ kind, direction, target: { key, id, title } }]. */
@@ -145,7 +151,7 @@ function createReads(client, opts = {}) {
       prd,
       stories: (Array.isArray(issues) ? issues : []).map((i) => ({ key: i.identifier, id: i.id, title: i.title, type: i.typeName, state: i.columnName })),
       comments: Array.isArray(comments) ? comments : [],
-      attachments: Array.isArray(attachments) ? attachments : [],
+      attachments: absolute(attachments),
       doc,
     };
   }

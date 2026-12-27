@@ -6,6 +6,7 @@
  *   npm run tracker -- whoami
  *   npm run tracker -- snapshot BS-31 [--out <storyDir>/requirements-analysis/story-snapshot.json] [--doc-text <file> | --keep-doc-text]
  *   npm run tracker -- snapshot "PRD 233" …     (a Jira-era story Argus imported as a PRD)
+ *   npm run tracker -- attachments BS-31 --out <storyDir>/requirements-analysis/attachments [--no-prd] [--max-mb 100]
  *   npm run tracker -- children BS-31 [--type Bug] [--open]
  *   npm run tracker -- search "<text>" --project BS [--limit 20]
  *   npm run tracker -- remove-attachment BS-1500 <filename> [--id <attachmentId>] [--dry]   (cannot be undone)
@@ -31,9 +32,10 @@ const { createTracker } = require('./index');
 
 const USAGE = 'usage: tracker <whoami | snapshot <ARGUS-KEY|"PRD n"> [--out <file>] [--doc-text <file> | --keep-doc-text] | history <JIRA-KEY> [--people] [--offline]\n'
   + '               | where <JIRA-KEY> | children <KEY> [--type Bug] [--open] | search <text> --project <KEY> [--limit n]\n'
+  + '               | attachments <ARGUS-KEY|"PRD n"> --out <dir> [--no-prd] [--max-mb n]\n'
   + '               | comment <ARGUS-KEY> --file <body.md> [--dry] | set-parent <ARGUS-KEY> <STORY-KEY> [--dry]\n'
   + '               | remove-attachment <ARGUS-KEY> <filename> [--id <attachmentId>] [--dry]>   [--allow-project <KEY>]';
-const VALUE_FLAGS = new Set(['--out', '--file', '--allow-project', '--doc-text', '--type', '--project', '--limit', '--id']);
+const VALUE_FLAGS = new Set(['--out', '--file', '--allow-project', '--doc-text', '--type', '--project', '--limit', '--id', '--max-mb']);
 
 /** The doc text to record: a fresh read handed in as a file, or the text already recorded in the --out file. */
 function docTextFrom(val, flags, out) {
@@ -81,7 +83,22 @@ async function main(argv, deps = {}) {
     }
     summary = `${result.ref.key} · ${result.state ? result.state.name : 'state ?'} · ${result.comments.length} comment(s) · AC sources: ${result.ac.sources.map((s) => s.kind).join(', ') || 'none'}`
       + (result.jira ? ` · imported from ${result.jira.key} (history: ${result.jira.historyStatus})` : '')
-      + (link ? (link.text ? ` · external spec text recorded (read ${link.readAt}${docText && docText.carriedOver ? ', carried over' : ''})` : ' · EXTERNAL SPEC NOT RECORDED: read it with the Google Drive connector and pass --doc-text') : '');
+      + (link ? (link.text ? ` · external spec text recorded (read ${link.readAt}${docText && docText.carriedOver ? ', carried over' : ''})`
+        : link.access === 'unavailable' ? ` · SPEC INACCESSIBLE: the PRD spec is a ${link.linkType} page (retired, blocked); record it as a missing requirement source`
+          : ' · EXTERNAL SPEC NOT RECORDED: read it with the Google Drive connector (download_file_content, text/markdown) and pass --doc-text') : '')
+      + (result.discovered ? ` · links: ${result.discovered.figma.length} Figma, ${result.discovered.docs.length} doc` : '')
+      + (result.attachments.length || (result.prd && result.prd.attachments && result.prd.attachments.length) ? ' · has attachments: run `tracker attachments`' : '');
+  } else if (cmd === 'attachments') {
+    if (!out) { process.stderr.write(USAGE + '\n'); return 2; }
+    result = await tracker.attachments(arg, { outDir: out, includePrd: !flags.has('--no-prd'), ...(val['--max-mb'] ? { maxBytes: Number(val['--max-mb']) * 1024 * 1024 } : {}) });
+    const m = result.summary;
+    summary = `${result.key} · ${m.total} attachment(s) (${result.owners.map((o) => `${o.key}: ${o.attachments}`).join(', ')}) · retrieved ${m.retrieved}`
+      + ` · text read ${m.textExtracted} · LOOK AT ${m.needsVisualReview} (images/videos/scanned PDFs)`
+      + (m.unreadable ? ` · UNREADABLE ${m.unreadable}` : '') + (m.notRetrieved ? ` · NOT RETRIEVED ${m.notRetrieved}` : '')
+      + ` · manifest ${path.join(out, 'manifest.json')}`;
+    if (m.notRetrieved) code = 1;
+    process.stderr.write(summary + '\n');
+    return code;
   } else if (cmd === 'children') {
     result = await tracker.children(arg, { open: flags.has('--open'), type: val['--type'] || null });
     summary = `${result.ref.key} · ${result.children.length} sub-item(s)${val['--type'] ? ` of type ${val['--type']}` : ''}${flags.has('--open') ? ' not closed (check the column names: Bug Deferred, Known issue and the like are still listed)' : ''}`;
