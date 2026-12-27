@@ -78,9 +78,17 @@ function fakeArgus() {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, state, base: `http://127.0.0.1:${server.address().port}` })));
 }
 
+// The uploader checks the team's write allowlist (D11), so it needs a team profile. Give it a fixture team of its
+// own: without one the test depended on the developer's credentials.local.js and failed on a fresh clone or in CI
+// ("No QA team selected"). Env QA_TEAM also wins over a developer's local selection, so every machine runs the same.
+const TEAMS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'argus-attach-teams-'));
+fs.writeFileSync(path.join(TEAMS_DIR, 'fixture-team.json'), JSON.stringify({ id: 'fixture-team',
+  tracker: { platform: 'argus', projects: ['BS'], storyProjects: [] } }));
+
 function run(base, args, key = KEY) {
   return new Promise(resolve => {
-    execFile(process.execPath, [SCRIPT, ...args], { env: { ...process.env, ARGUS_API_BASE: base, ARGUS_API_KEY: key, ARGUS_WEB_BASE: 'http://web.test' } },
+    execFile(process.execPath, [SCRIPT, ...args], { env: { ...process.env, ARGUS_API_BASE: base, ARGUS_API_KEY: key, ARGUS_WEB_BASE: 'http://web.test',
+      QA_TEAMS_DIR: TEAMS_DIR, QA_TEAM: 'fixture-team' } },
       (err, stdout, stderr) => resolve({ code: err ? err.code : 0, out: stdout + stderr }));
   });
 }
