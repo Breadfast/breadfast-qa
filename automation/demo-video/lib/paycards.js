@@ -41,6 +41,7 @@ async function login(page, who = 'a', { typed = true } = {}) {
     await page.getByRole('button', { name: /^\s*Login\s*$/ }).click();
   }
   await page.waitForURL(/\/cards/, { timeout: 30000 });
+  page.__loginAt = Date.now();
   await page.waitForLoadState('networkidle').catch(() => {});
   await sleep(1200);
   await b.ensureDemo(page);
@@ -55,9 +56,29 @@ async function logout(page) {
 }
 
 /** Opens the cards list (optionally a tab) with a fresh fetch. */
-async function openList(page, tabName) {
-  await page.goto(URL + '/cards');
+/** Goes to a dashboard URL; if the ~15 min token has lapsed and it lands on /login, signs in again and retries. */
+async function goAuthed(page, url, who = 'a') {
+  if (page.__loginAt && Date.now() - page.__loginAt > 11 * 60e3) { // token lives ~15 min: renew before it lapses mid-step
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }).catch(() => {});
+    await gotoLogin(page);
+    await login(page, who, { typed: false });
+  }
+  await page.goto(url);
   await page.waitForLoadState('networkidle').catch(() => {});
+  // the expired-token redirect lands after the page's first API call 401s, so wait for content OR the login form
+  const ready = page.locator('[role=tab], #card-name, table, app-empty-state, #username').first();
+  await ready.waitFor({ timeout: 20000 }).catch(() => {});
+  await sleep(300);
+  if (/\/login/.test(page.url()) || await page.locator('#username').isVisible().catch(() => false)) {
+    await page.locator('#username').waitFor({ timeout: 30000 });
+    await login(page, who, { typed: false });
+    await page.goto(url);
+    await page.waitForLoadState('networkidle').catch(() => {});
+  }
+}
+
+async function openList(page, tabName) {
+  await goAuthed(page, URL + '/cards');
   await page.locator('table, .empty, app-empty-state').first().waitFor({ timeout: 30000 }).catch(() => {});
   await sleep(900);
   await b.ensureDemo(page);
@@ -233,4 +254,4 @@ function day(n = 0) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(d);
 }
 
-module.exports = { ed, setDate, addImage, toast, uiDate, ILL, CONTENT, BUTTON, cardBody, seed, day, URL, API, ACCOUNTS, gotoLogin, login, logout, openList, listTab, row, api, apiLogin, cairo };
+module.exports = { ed, setDate, addImage, toast, uiDate, ILL, CONTENT, BUTTON, cardBody, seed, day, URL, API, ACCOUNTS, gotoLogin, goAuthed, login, logout, openList, listTab, row, api, apiLogin, cairo };

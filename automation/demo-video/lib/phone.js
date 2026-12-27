@@ -89,7 +89,15 @@ const phone = {
   /** Hides the soft keyboard if it is up (Back closes only the keyboard). */
   async hideKeyboard() { if (/mInputShown=true/.test(sh('dumpsys input_method'))) await phone.back(600); },
   /** Logs the current user out (More → Settings → Logout) and lands on the guest Home. */
-  async logout() {
+  async logout(code = '123321') {
+    // back out of whatever covers the bottom bar (Pay passcode, Pay SMS code, a deeplinked screen)
+    for (let i = 0; i < 5; i++) {
+      const n = await phone.nodes();
+      if (n.some((x) => x.desc === 'bottomBar_more_btn')) break;
+      if (!n.some((x) => x.text || x.desc)) { sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`); await sleep(6000); continue; }
+      sh('input keyevent 4'); await sleep(1500);
+    }
+    if (await phone.onPasscode()) await phone.passcode(code);
     const more = await phone.tab('bottomBar_more_btn');
     await phone.tap(more.x, more.y, 2000);
     await phone.tapText(/^(Settings|الإعدادات)$/);
@@ -128,19 +136,23 @@ const phone = {
     const t0 = Date.now();
     await phone.tap(pay.x, pay.y, 2500);
     if (await phone.onPasscode()) await phone.passcode(code);
-    // after the passcode: either Pay home, or (first Pay visit after a login) the Pay SMS code
-    const next = await phone.find(/Verify your mobile number|تأكيد رقم|^Card balance$|^رصيد البطاقة$/, { timeout: 20000 });
-    if (next && /Verify|تأكيد/.test(next.text)) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const c = await otp.fetchOtp('+20' + phoneLocal, { timeoutMs: 90000, notBefore: t0 - 3000 });
-        await phone.tap(150, 600, 600); // focus the first code box
-        await phone.text(c.otp);
-        if (await phone.find(/^Card balance$|^رصيد البطاقة$|^Wallet balance$/, { timeout: 15000 })) break;
-        sh('input keyevent 67 67 67 67'); // clear the boxes and try the newest code
-      }
+    // After the passcode the app may ask for the Pay SMS code (first Pay visit after a login). The UI dump can stay STALE on
+    // that screen (it kept listing the passcode keys), so decide by Google Chat instead: a NEW "BPay" code for this number
+    // means the app is waiting for it.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const c = await otp.fetchOtp('+20' + phoneLocal, { timeoutMs: attempt ? 60000 : 30000, notBefore: t0 - 3000 });
+      if (!c || !/BPay/i.test(c.text)) break;                       // no new Pay code: no code screen
+      await sleep(1500);
+      await phone.tap(150, 650, 700);                                // focus the first code box
+      sh(`input text ${c.otp}`);
+      if (await phone.find(/^Card balance$|^رصيد البطاقة$|^Wallet balance$|^Updates$/, { timeout: 15000 })) break;
+      sh('input keyevent 67 67 67 67');
+      const rs = await phone.find(/^Resend code$|^إعادة إرسال/, { timeout: 3000 });
+      if (rs) await phone.tap(rs.x, rs.y, 1500);
     }
     await phone.hideKeyboard();
     await sleep(1500);
+    if (!(await phone.find(/^Card balance$|^رصيد البطاقة$|^Wallet balance$|^Updates$/, { timeout: 8000 }))) throw new Error('phone: Pay home did not open for ' + phoneLocal);
   },
   /** Swipes the Updates carousel until a card whose text matches `re` sits in the middle (cards are ~900 px wide). */
   async swipeTo(re, { max = 6 } = {}) {
