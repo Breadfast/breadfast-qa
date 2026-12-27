@@ -8,6 +8,7 @@
  * Attachment download URLs are left out on purpose: Argus serves them publicly, without auth.
  */
 const { fingerprintTracker } = require('../../qa-workflow/lib/freshness/fingerprint');
+const { discoverLinks, linkType } = require('./links');
 
 const SCHEMA = 'story-snapshot/1';
 
@@ -21,14 +22,33 @@ const snapshotHash = (s) => fingerprintTracker(s).hash;
  * docText: { text, readAt, readWith, carriedOver? }
  */
 function docLinkSource(url, docText) {
-  const s = { kind: 'prdDocLink', url };
+  const { type, access } = linkType(url);
+  const s = { kind: 'prdDocLink', url, linkType: type, access };
   if (docText && String(docText.text || '').trim()) {
     Object.assign(s, { text: String(docText.text), readAt: docText.readAt, readWith: docText.readWith || 'google-drive' });
     if (docText.carriedOver) s.note = `Text carried over from the read of ${docText.readAt}; read the doc again with the Google Drive connector to catch edits.`;
+  } else if (access === 'unavailable') {
+    // Readiness check 27 Dec 2026: 45 PRDs keep their spec only in Confluence, which is retired and blocked here.
+    s.note = 'INACCESSIBLE REQUIREMENT SOURCE: this spec is a Confluence page. Confluence is retired and blocked, and no local copy exists. '
+      + 'Record it as a missing requirement source and ask the PRD owner for the spec as an Argus doc or Google Doc; never treat the PRD as fully read.';
+  } else if (access === 'google-drive') {
+    s.note = 'External spec: read it IN FULL with the Google Drive connector (download_file_content, exportMimeType text/markdown: complete and keeps links; '
+      + 'read_file_content can cut long docs off), save it to a file and pass it with --doc-text <file>; until then only its link is hashed.';
   } else {
-    s.note = 'External spec (usually a Google Doc): read it with the Google Drive connector and pass the text with --doc-text <file>; until then only its link is hashed.';
+    s.note = `External spec (${type}): read it if you can, save the text and pass it with --doc-text <file>; until then only its link is hashed.`;
   }
   return s;
+}
+
+/** Every text a snapshot holds, labelled with where it came from, for link discovery. */
+function textsOf(s) {
+  const out = [['description', s.description]];
+  (s.comments || []).forEach((c, i) => out.push([`comment ${i + 1}${c.importedFromJira ? ' (imported)' : ''}`, c.body]));
+  for (const src of (s.ac && s.ac.sources) || []) if (src.kind !== 'description' && src.text) out.push([src.kind === 'prdDescription' ? 'PRD description' : src.kind === 'prdDocLink' ? 'PRD spec (recorded text)' : src.kind, src.text]);
+  if (s.prd && s.prd.doc && s.prd.doc.url) out.push(['PRD spec link', s.prd.doc.url]);
+  const h = s.history && s.history.historical;
+  if (h) { out.push(['Jira history description', h.description]); (h.comments || []).forEach((c, i) => out.push([`Jira history comment ${i + 1}`, c.body])); }
+  return out;
 }
 
 /**
@@ -45,12 +65,18 @@ async function buildSnapshot(key, { argus, history, docText = null }) {
   let prd = null;
   if (item.prd && item.prd.id) {
     const p = await argus.prdContext(item.prd.id);
-    prd = { ref: p.ref, title: p.prd ? p.prd.title : null, status: p.prd ? p.prd.status : null, doc: p.doc, stories: p.stories };
+    prd = { ref: p.ref, title: p.prd ? p.prd.title : null, status: p.prd ? p.prd.status : null, description: (p.prd && p.prd.description) || '',
+      doc: p.doc, stories: p.stories,
+      // the PRD's own files and discussion are requirement sources too; download URLs are public, so none are kept
+      attachments: (p.attachments || []).map((a) => ({ id: a.id, filename: a.filename, contentType: a.contentType, sizeBytes: a.sizeBytes, createdAt: a.createdAt })),
+      comments: (p.comments || []).map((c) => ({ id: c.id, createdAt: c.createdAt, body: c.body == null ? '' : String(c.body) })) };
   }
-  const hist = block && block.key && history ? await history.resolve(block.key) : null;
+  // The item and its Jira block are already in hand: the history reader uses them for a key outside the sweep.
+  const hist = block && block.key && history ? await history.resolve(block.key, { hint: { item, block, comments } }) : null;
 
   const ac = { sources: [] };
   if (item.description) ac.sources.push({ kind: 'description', text: item.description });
+  if (prd && prd.description.trim()) ac.sources.push({ kind: 'prdDescription', prdId: prd.ref.id, title: prd.title, text: prd.description });
   if (prd && prd.doc && prd.doc.kind === 'argus') ac.sources.push({ kind: 'prdDoc', docId: prd.doc.id, title: prd.doc.title, text: prd.doc.markdown });
   if (prd && prd.doc && prd.doc.kind === 'external') ac.sources.push(docLinkSource(prd.doc.url, docText));
   if (hist && hist.historical && (hist.historical.checklist || []).length) ac.sources.push({ kind: 'jiraChecklist', from: hist.jiraKey, items: hist.historical.checklist });
@@ -77,6 +103,7 @@ async function buildSnapshot(key, { argus, history, docText = null }) {
     jira: block && block.key ? { key: block.key, historyStatus: hist ? hist.status : 'not-resolved' } : null,
     history: hist,
   };
+  s.discovered = discoverLinks(textsOf(s));
   s.hash = snapshotHash(s);
   return s;
 }
@@ -117,9 +144,13 @@ async function buildPrdSnapshot(prdId, { argus, history, docText = null }) {
     checklists: [],
     jira: jiraKeys.length ? { key: jiraKeys.length === 1 ? jiraKeys[0] : jiraKeys, historyStatus: hist ? hist.status : (jiraKeys.length > 1 ? 'ambiguous: several Jira keys map here' : 'not-resolved') } : null,
     history: hist,
+    // Readiness check 27 Dec 2026: GET /prds/{id}/issues omitted stories that name the PRD (PRD 230 listed none of
+    // its stories, PRD 247 listed bugs but not BS-906). Story → PRD is reliable; PRD → stories is not.
+    notes: ['children come from Argus\'s PRD issue list, which has been seen to omit stories that name this PRD: a story you know of is read with its own key'],
   };
+  s.discovered = discoverLinks(textsOf(s));
   s.hash = snapshotHash(s);
   return s;
 }
 
-module.exports = { buildSnapshot, buildPrdSnapshot, docLinkSource, snapshotHash, SCHEMA };
+module.exports = { buildSnapshot, buildPrdSnapshot, docLinkSource, snapshotHash, textsOf, SCHEMA };

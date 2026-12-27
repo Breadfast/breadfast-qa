@@ -8,9 +8,16 @@
  * Jira keys (history only, Jira is retired): "<PROJECT>-<n>", e.g. B10-63515.
  */
 
-/** "BS-414" or "breadfast.BS-414" -> { team, projectRef, project, seq, label }. Null when it is not an issue key. */
+/**
+ * "BS-414", "breadfast.BS-414", or a pasted Argus issue link ("https://argus.breadfast.app/breadfast/issue/BS-414")
+ * -> { team, projectRef, project, seq, label }. Null when it is not an issue key. The team slug in a web link is
+ * not an API team ref, so a link resolves to the bare key.
+ */
 function parseIssueRef(ref) {
-  const m = /^(?:([A-Za-z0-9_-]+)\.)?([A-Z][A-Z0-9]{0,9})-(\d+)$/.exec(String(ref || '').trim());
+  let s = String(ref || '').trim();
+  const link = /^https?:\/\/[^/]+\/(?:[^/]+\/)*issue\/([A-Z][A-Z0-9]{0,9}-\d+)(?:[/?#].*)?$/.exec(s);
+  if (link) s = link[1];
+  const m = /^(?:([A-Za-z0-9_-]+)\.)?([A-Z][A-Z0-9]{0,9})-(\d+)$/.exec(s);
   if (!m) return null;
   const [, team, key, n] = m;
   return { team: team || null, projectRef: team ? `${team}.${key}` : key, project: key, seq: Number(n), label: `${key}-${n}` };

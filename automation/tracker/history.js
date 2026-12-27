@@ -11,8 +11,13 @@
  *                          labelled with its capture time.
  *   3. the Jira archive    <archive>/<KEY>.json and <archive>/attachments/<KEY>/, for every area Argus lacks.
  *
- * Statuses: complete · complete-from-archive · incomplete · restricted · archive-only · unresolved · not-in-sweep ·
- * archive-unavailable. Historical data never mixes with current Argus data: `historical` holds what Jira said,
+ * A key the sweep never saw (most imported records: the sweep covered 155 keys) is looked up in Argus itself:
+ * the story snapshot hands over the item and Jira block it already read, or the reader searches Argus's projects for
+ * the key and accepts a hit ONLY when that item's Jira block names exactly this key (never a title match, never a
+ * guess). That search reads Argus's own data; it does not go through Argus's Jira connection.
+ *
+ * Statuses: complete · complete-from-archive · incomplete · argus-only · restricted · archive-only · unresolved ·
+ * not-in-sweep · archive-unavailable. Historical data never mixes with current Argus data: `historical` holds what Jira said,
  * `argus` holds where the record lives now. People fields (assignee, reporter, comment authors) are dropped unless
  * `includePeople` is set: the archive is personal data and must never reach a shared document.
  *
@@ -22,6 +27,29 @@ const fs = require('fs');
 const path = require('path');
 
 const REPO = path.resolve(__dirname, '..', '..');
+const ARCHIVE_NAME = 'JIRA-ARCHIVE-20261227';
+
+/** The main checkout of a git worktree (its .git is a file pointing at <main>/.git/worktrees/<name>), else null. */
+function mainCheckoutOf(repo) {
+  try {
+    const m = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(path.join(repo, '.git'), 'utf8'));
+    if (!m) return null;
+    const gitdir = path.resolve(repo, m[1].trim());
+    const marker = `${path.sep}.git${path.sep}worktrees${path.sep}`;
+    const i = gitdir.lastIndexOf(marker);
+    return i >= 0 ? gitdir.slice(0, i) : null;
+  } catch { return null; }
+}
+
+/** env QA_JIRA_ARCHIVE, else <repo>/JIRA-ARCHIVE-20261227, else the same folder in the main checkout of a worktree. */
+function defaultArchiveDir() {
+  if (process.env.QA_JIRA_ARCHIVE) return process.env.QA_JIRA_ARCHIVE;
+  const here = path.join(REPO, ARCHIVE_NAME);
+  if (fs.existsSync(here)) return here;
+  const main = mainCheckoutOf(REPO);
+  if (main && fs.existsSync(path.join(main, ARCHIVE_NAME))) return path.join(main, ARCHIVE_NAME);
+  return here;
+}
 const AREAS = ['description', 'comments', 'customFields', 'status', 'people', 'dates', 'sprints', 'changeHistory', 'links', 'parent', 'children', 'checklist/AC', 'attachments'];
 
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -75,8 +103,21 @@ function fromArchive(A, { includePeople }) {
   };
 }
 
+/**
+ * How many checklist items Jira had, from the block's "Checklist Progress %" field ("Checklist: 17/17" → 17;
+ * "0" → 0). null when the block does not say.
+ */
+function checklistTotal(block) {
+  const f = (block.fields || []).find((x) => /^checklist progress/i.test(String(x.name || '')));
+  if (!f) return null;
+  const m = /(\d+)\s*\/\s*(\d+)/.exec(String(f.value));
+  if (m) return Number(m[2]);
+  return /^\s*0\s*%?\s*$/.test(String(f.value)) ? 0 : null;
+}
+
 /** The same view from the Argus Jira block (+ the Argus item for title/description, + Jira-imported comments). */
 function fromBlock(block, item, comments, { includePeople }) {
+  const ckTotal = checklistTotal(block);
   const custom = {};
   for (const fld of block.fields || []) { const t = toText(fld.value); if (t != null && t !== '') custom[fld.name] = t; }
   return {
@@ -91,8 +132,13 @@ function fromBlock(block, item, comments, { includePeople }) {
     sprints: (block.sprints || []).map((s) => (s && (s.name || s)) || null).filter(Boolean),
     comments: (comments || []).filter((c) => c.importedFromJira).map((c) => ({ id: String(c.id), created: c.createdAt, body: c.body || '', ...(includePeople ? { author: c.author } : {}) })),
     changeHistoryCount: (block.changelog || []).length,
-    checklist: [],
-    checklistSources: [],
+    // Argus never imports a Jira checklist's items: its Jira block keeps only "Checklist Progress %" with the count
+    // (checked 27 Dec 2026). A count of 0 is a known-empty checklist. Otherwise the items are left undefined so the
+    // archive supplies them, or the area is reported missing; never an empty list that reads as "there was none".
+    checklist: ckTotal === 0 ? [] : undefined,
+    checklistSources: ckTotal === 0 ? ['Checklist Progress % (0 items)'] : undefined,
+    checklistExisted: ckTotal == null ? false : ckTotal > 0,
+    checklistItemCount: ckTotal,
     links: (block.links || []).map((l) => ({ type: l.type || l.kind || null, key: l.key || (l.issue && l.issue.key) || null, direction: l.direction || null })),
     parent: null,
     subtasks: [],
@@ -113,7 +159,7 @@ const FIELD_AREA = { description: 'description', comments: 'comments', customFie
  * @param {boolean} [opts.includePeople]
  */
 function createHistory(opts = {}) {
-  const archiveDir = opts.archiveDir || process.env.QA_JIRA_ARCHIVE || path.join(REPO, 'JIRA-ARCHIVE-20261227');
+  const archiveDir = opts.archiveDir || defaultArchiveDir();
   const sweep = path.join(archiveDir, 'sweep');
   let loaded = null;
 
@@ -165,7 +211,67 @@ function createHistory(opts = {}) {
     return null;
   }
 
-  async function resolve(jiraKey) {
+  /**
+   * Find the Argus item imported from this Jira key without the sweep mapping: the caller's hint first (the
+   * snapshot already holds the item and its block), then a text search of every visible project. A hit counts only
+   * when the item's own Jira block names exactly this key. Returns { item, block, comments, via } or null.
+   */
+  async function findInArgus(jiraKey, hint) {
+    const filesOf = async (id) => { try { return typeof opts.argus.listAttachments === 'function' ? await opts.argus.listAttachments(id) : null; } catch { return null; } };
+    if (hint && hint.item && hint.block && hint.block.key === jiraKey) {
+      const comments = hint.comments || await opts.argus.listComments(hint.item.id);
+      return { item: hint.item, block: hint.block, comments, attachments: await filesOf(hint.item.id), via: 'snapshot' };
+    }
+    if (!opts.argus || opts.offline || typeof opts.argus.search !== 'function') return null;
+    let projects = [];
+    try { projects = (await opts.argus.client.get('/projects') || []).map((p) => p.ref || p.key).filter(Boolean); } catch { return null; }
+    for (const project of projects) {
+      let hits = [];
+      try { hits = await opts.argus.search(jiraKey, { project, limit: 5 }); } catch { continue; }
+      for (const h of hits) {
+        try {
+          const { item } = await opts.argus.getIssue(h.ref.id || h.ref.key);
+          const block = await opts.argus.jiraBlock(item.id);
+          if (block && block.key === jiraKey) return { item, block, comments: await opts.argus.listComments(item.id), attachments: await filesOf(item.id), via: `search ${project}` };
+        } catch { /* unreadable hit: not a match we can confirm */ }
+      }
+    }
+    return null;
+  }
+
+  /** A key outside the sweep, found in Argus: history from Argus's Jira block, archive only if it has the record. */
+  function fromArgusOnly(base, found, archived, includePeople) {
+    const fromArgus = fromBlock(found.block, found.item, found.comments, { includePeople });
+    const historical = {};
+    const filled = [];
+    for (const [field, area] of Object.entries(FIELD_AREA)) {
+      if (field === 'people' && !includePeople) continue;
+      if (fromArgus[field] !== undefined) historical[field] = fromArgus[field];
+      else if (archived && archived[field] !== undefined) { historical[field] = archived[field]; if (area && !filled.includes(area)) filled.push(area); }
+    }
+    if (archived && (archived.checklist || []).length && fromArgus.checklistItemCount !== 0) { historical.checklist = archived.checklist; if (!filled.includes('checklist/AC')) filled.push('checklist/AC'); }
+    if (!includePeople) delete historical.people;
+    const missing = [];
+    if (historical.checklist === undefined && fromArgus.checklistExisted) missing.push('checklist/AC');
+    const jiraFiles = (found.block.attachments || []).length;
+    const argusFiles = Array.isArray(found.attachments) ? found.attachments : null;
+    if (argusFiles && argusFiles.length < jiraFiles) missing.push('attachments');
+    base.argus = { kind: 'issue', key: found.item.identifier, id: found.item.id, ref: null };
+    base.sources.push({ kind: 'argus-jira-block', asOf: 'live', via: found.via });
+    base.historical = historical;
+    base.completeness.missing = missing;
+    base.completeness.filledFromArchive = archived ? filled : [];
+    base.status = missing.length ? 'incomplete' : archived ? (filled.length ? 'complete-from-archive' : 'complete') : 'argus-only';
+    base.notes.push('Not in the 27 Dec sweep mapping: found in Argus, confirmed by the Jira key in its Jira block. '
+      + (archived ? `The local archive also holds the Jira record${filled.length ? ` and filled: ${filled.join(', ')}` : ''}.`
+        : 'There is no local archive copy to check it against, so Jira parent/sub-task keys and files the importer skipped (over 25 MB) cannot be verified.'));
+    if (missing.includes('checklist/AC')) base.notes.push(`Jira had a ${fromArgus.checklistItemCount}-item checklist on this issue. Argus never imports checklist items and no archive copy exists, so the items are only in Jira.`);
+    if (argusFiles && argusFiles.length < jiraFiles) base.notes.push(`Jira listed ${jiraFiles} attachment(s); Argus holds ${argusFiles.length} (the importer skipped files over 25 MB). The missing files exist only in Jira.`);
+    if (!argusFiles) base.notes.push('Argus attachments could not be listed, so the attachment count was not compared.');
+    return base;
+  }
+
+  async function resolve(jiraKey, { hint = null } = {}) {
     const includePeople = !!opts.includePeople;
     const L = load();
     const base = { jiraKey, status: null, argus: null, sources: [], completeness: { missing: [], filledFromArchive: [], argusGaps: [] }, historical: null, candidates: [], notes: [] };
@@ -190,10 +296,19 @@ function createHistory(opts = {}) {
     };
 
     if (!m) {
-      return { ...base, status: 'not-in-sweep', historical: archived, notes: ['This key was not among the keys swept from the story folders on 27 Dec. Nothing was inferred.'] };
+      let found = null;
+      try { found = await findInArgus(jiraKey, hint); } catch { found = null; }
+      if (found) return fromArgusOnly(base, found, archived, includePeople);
+      return { ...base, status: 'not-in-sweep', historical: archived, notes: ['This key was not among the keys swept from the story folders on 27 Dec, '
+        + (opts.argus && !opts.offline ? 'and no Argus item names it in its Jira block (a Jira PRD becomes an Argus PRD, which keeps no Jira block: try `tracker where`). ' : 'and Argus was not consulted. ')
+        + 'Nothing was inferred.'] };
     }
     const result = m.result;
     if (result === 'no-record-returned') {
+      // Imports kept running after the sweep: look again, with the same exact-key rule, before calling it unresolved.
+      let found = null;
+      try { found = await findInArgus(jiraKey, hint); } catch { found = null; }
+      if (found) { base.notes.push('The 27 Dec sweep found no record for this key; Argus has one now.'); return fromArgusOnly(base, found, archived, includePeople); }
       const inv = L.inventory[jiraKey];
       return { ...base, status: 'unresolved', historical: archived,
         references: inv ? { folders: inv.folders, files: inv.files, occurrences: inv.occurrences } : null,
@@ -259,6 +374,8 @@ function createHistory(opts = {}) {
     const historical = {};
     // people are dropped by policy unless asked for: that is an omission by design, not a gap in the data
     const needs = new Set((kind === 'prd' ? AREAS : missingInArgus).filter((x) => !over.has(x) && (includePeople || x !== 'people')));
+    // The block's own count settles an empty Jira checklist: nothing was lost, so nothing is "filled" from the archive.
+    if (fromArgus && fromArgus.checklistItemCount === 0) needs.delete('checklist/AC');
     for (const [field, area] of Object.entries(FIELD_AREA)) {
       if (field === 'people' && !includePeople) continue;
       const argusHas = fromArgus && fromArgus[field] !== undefined && !(area && needs.has(area));
@@ -269,6 +386,15 @@ function createHistory(opts = {}) {
         continue;
       }
       if (area && !base.completeness.missing.includes(area) && (needs.has(area) || !fromArgus)) base.completeness.missing.push(area);
+    }
+    // The checklist never comes from Argus (see fromBlock): when the archive supplied items, say so; when nothing
+    // could supply them and the Jira block shows a checklist existed, report the area missing.
+    if (kind === 'issue' && fromArgus) {
+      if (archived && (archived.checklist || []).length && !base.completeness.filledFromArchive.includes('checklist/AC')) base.completeness.filledFromArchive.push('checklist/AC');
+      if (historical.checklist === undefined && fromArgus.checklistExisted && !base.completeness.missing.includes('checklist/AC')) {
+        base.completeness.missing.push('checklist/AC');
+        base.notes.push(`Jira had a ${fromArgus.checklistItemCount}-item checklist; Argus never imports checklist items and the archive has no copy.`);
+      }
     }
     if (historical.attachments) historical.attachments = historical.attachments.map((a) => ({ ...a, localPath: a.id ? localAttachment(a) : null }));
     if (!includePeople) delete historical.people;
@@ -293,4 +419,4 @@ function createHistory(opts = {}) {
   return { resolve, jiraKeysFor, archiveDir };
 }
 
-module.exports = { createHistory, toText };
+module.exports = { createHistory, toText, mainCheckoutOf, checklistTotal };
