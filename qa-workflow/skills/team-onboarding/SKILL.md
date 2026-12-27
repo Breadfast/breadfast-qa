@@ -8,7 +8,7 @@ metadata:
   workflow: [qa-shift-left, qa-implementation-validation, qa-full]
   runsAs: inline
   consumes:
-    sources: [jira]
+    sources: [tracker]
     artifacts: []
     domains: team
   produces:
@@ -35,7 +35,7 @@ another team owns: changes there are proposed to their owner.
 
 ## Governing rules
 1. **Look before asking.** Never ask for what the repo, the team profile, granted repositories or the team's
-   Jira project already answer.
+   Argus project(s) already answer.
 2. **Never invent.** Every fact is tagged (format below). Anything not established is `[unknown]` **and** an
    open question. An empty section is better than a plausible guess.
 3. **Explain every question.** Say why it is needed and what becomes unavailable if it is skipped. Even a
@@ -53,10 +53,15 @@ another team owns: changes there are proposed to their owner.
 ### 1 · Look first
 - `teams/<team>.json` → `surfaces`, `domains`; any existing `teams/<team>/context.md` / `repos.json`.
 - `node qa-workflow/bin/qa-cli.js knowledge --team <team>` → which domains already exist for this team.
-- Jira (read-only): `searchJiraIssuesUsingJql` on the team's recent stories → the components, labels and recurring
-  nouns of their product. Record what this suggests as `[inferred: <evidence>; <date>]`, never as confirmed.
-- Docs the tester links (Confluence, READMEs) → facts as `[confirmed: doc:<url>; <date>]` when the doc is
-  authoritative for that fact.
+- Argus (read-only; Argus since 27 Dec 2026): a few recent stories from the team's `tracker.projects` — the ones
+  the tester names, or that local story folders already cite — read with `npm run tracker -- snapshot <KEY>` →
+  the components, labels and recurring nouns of their product. Record what this suggests
+  as `[inferred: <evidence>; <date>]`, never as confirmed. A Jira-era key is read with
+  `npm run tracker -- history <KEY>`, never from Jira.
+  To find more of the team's stories, `npm run tracker -- search "<product noun>" --project <KEY>` (a text search
+  in one Argus project; an empty answer is not proof that nothing exists).
+- Docs the tester links (Argus docs, Google Docs, READMEs) → facts as `[confirmed: doc:<url>; <date>]` when the
+  doc is authoritative for that fact. A Google Doc is read with the Google Drive connector.
 
 ### 2 · Ask what is still missing — ONE batch, tiered, filtered by surface
 **Required** (the session cannot test accurately without them):
@@ -128,7 +133,7 @@ Every bullet outside *Open questions* ends with one tag:
 
 | Tag | Meaning |
 |---|---|
-| `[confirmed: repo:<id>@<sha>:<path>[:line]; <date>]` · `[confirmed: doc:<url-or-path>; <date>]` · `[confirmed: jira:<KEY>; <date>]` | directly supported by source code or an authoritative document |
+| `[confirmed: repo:<id>@<sha>:<path>[:line]; <date>]` · `[confirmed: doc:<url-or-path>; <date>]` · `[confirmed: argus:<KEY>; <date>]` · `[confirmed: prd:<n>; <date>]` · `[confirmed: jira:<KEY>; <date>]` (Jira-era, still valid) | directly supported by source code or an authoritative document. New facts cite `argus:<KEY>` (an Argus item key such as `BS-<n>`) or `prd:<n>` (an Argus PRD by its numeric id); an existing `jira:<KEY>` stays and is resolved with `npm run tracker -- history <KEY>` |
 | `[inferred: <evidence>; <date>]` | derived from behaviour or several signals — must be shown to the tester |
 | `[tester: <name>; <date>]` | stated by the team |
 | `[unknown]` | not established — needs a matching open question |

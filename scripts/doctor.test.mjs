@@ -59,7 +59,7 @@ test('fresh clone, nothing configured: NOTHING blocks — every gap is a questio
   assert.deepEqual(team.fix.available, ['card-core', 'payment']);
   const token = byName(json.ask, 'Argus API key');
   assert.deepEqual([token.fix.type, token.fix.key, token.fix.env, token.fix.secret, token.fix.when],
-    ['credential', 'argusApiKey', 'ARGUS_API_KEY', true, 'bug-filing']);
+    ['credential', 'argusApiKey', 'ARGUS_API_KEY', true, 'start']);
   // Jira is retired (D4): nothing about Jira is asked for, whether or not Jira keys exist.
   assert.ok(!json.ask.some((a) => /jira/i.test(a.name) || /jira/i.test(JSON.stringify(a.fix || {}))), 'a Jira credential is still asked for');
   assert.equal(byName(json.ask, 'BrowserStack Test Management API token').fix.when, 'import');
@@ -161,7 +161,7 @@ test('session-start brief: always exits 0, tells Claude what to ask for, never p
   assert.match(missing.stdout, /NEVER a reason to stop a run/);
   assert.match(missing.stdout, /argusApiKey/);
   assert.doesNotMatch(missing.stdout, /jiraApiToken|jiraEmail/);
-  assert.match(missing.stdout, /needed before a bug is filed/);
+  assert.match(missing.stdout, /Argus API key: not set[^\n]*needed at the start of a run/, 'story reads need the key, so it is asked at the start');
   assert.match(missing.stdout, /Readiness step/);
   assert.match(missing.stdout, /FIRST RUN on this machine/);
 

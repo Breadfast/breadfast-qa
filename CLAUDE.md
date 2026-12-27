@@ -39,7 +39,8 @@ CLAUDE.md orchestrates; `docs/ai/` holds the detail. Routing:
 |------|------|
 | **Canonical QA methodology (authoritative — seven gated phases, Phase 0–6, + exit criteria)** | [docs/ai/QA_PROCESS.md](docs/ai/QA_PROCESS.md) |
 | **Prerequisite gate — what to settle BEFORE any phase (never block, always ask)** | [qa-workflow/skills/detect-prerequisites/SKILL.md](qa-workflow/skills/detect-prerequisites/SKILL.md) · [QA_PROCESS](docs/ai/QA_PROCESS.md) Phase 0 |
-| **Team values — Jira project, bug squad/components, BrowserStack project + suite folder (one file per team; no team's values are a default)** | [teams/README.md](teams/README.md) · `teams/<team>.json` · loader [automation/config/team.js](automation/config/team.js) |
+| **Team values — Argus project(s) + write allowlist, bug components, live-bugs PRD, BrowserStack project + suite folder (one file per team; no team's values are a default)** | [teams/README.md](teams/README.md) · `teams/<team>.json` · loader [automation/config/team.js](automation/config/team.js) |
+| **The tracker — Argus (Jira and Confluence retired 27 Dec 2026): read a story, resolve a Jira-era key, post HLS / comments, file bugs** | [automation/tracker/README.md](automation/tracker/README.md) (`npm run tracker -- whoami \| snapshot \| history \| where`) · [automation/argus/README.md](automation/argus/README.md) |
 | **Claude Code ↔ QA Platform process parity (mismatches + resolved decisions)** | [docs/ai/process-parity-audit.md](docs/ai/process-parity-audit.md) |
 | **QA workflow architecture (Pre-Dev/Post-Dev split, artifact reuse contract, plugin-alignment)** | [docs/ai/architecture/adr-001-qa-workflow-independent-plugin-aligned.md](docs/ai/architecture/adr-001-qa-workflow-independent-plugin-aligned.md) · [contract](docs/ai/architecture/qa-artifact-contract.md) · [schema](docs/ai/architecture/qa-state.schema.json) · scaffold [qa-workflow/](qa-workflow/) |
 | **Which workflow to run** (pre-dev only · post-dev only · full lifecycle) | [qa-shift-left](qa-workflow/workflows/qa-shift-left.md) · [qa-implementation-validation](qa-workflow/workflows/qa-implementation-validation.md) · [qa-full](qa-workflow/workflows/qa-full.md) |
@@ -54,7 +55,7 @@ CLAUDE.md orchestrates; `docs/ai/` holds the detail. Routing:
 | Mobile sessions, Appium caps, tap/OTP/keypad patterns, **CSV import**, quirks | [docs/ai/browserstack-process.md](docs/ai/browserstack-process.md) |
 | Exploratory charters, failure-pattern heuristics, fragile flows, timing | [docs/ai/exploratory-testing.md](docs/ai/exploratory-testing.md) |
 | Impact analysis + smoke/application/activation/regression/hotfix playbooks | [docs/ai/regression-strategy.md](docs/ai/regression-strategy.md) |
-| **Bug filing — MANDATORY structure + the Defect Grounding Gate. READ §1.1 and §4 BEFORE filing anything** | [docs/ai/bug-reporting.md](docs/ai/bug-reporting.md) · skill [defect-reporting](qa-workflow/skills/defect-reporting/SKILL.md) · filer [automation/file_jira_bug.js](automation/file_jira_bug.js) |
+| **Bug filing — MANDATORY structure + the Defect Grounding Gate. READ §1.1 and §4 BEFORE filing anything** | [docs/ai/bug-reporting.md](docs/ai/bug-reporting.md) · skill [defect-reporting](qa-workflow/skills/defect-reporting/SKILL.md) · Argus filer `npm run file-bug` (`automation/argus/file_bug.js`) · evidence `npm run argus-attach` ([automation/argus/README.md](automation/argus/README.md)) |
 | Quality gates, HTML report standard, sign-off, **documentation governance** | [docs/ai/release-validation.md](docs/ai/release-validation.md) |
 | **Product knowledge** (business rules, flows, test accounts, playbooks, history) — **team-scoped**: read only what `node qa-workflow/bin/qa-cli.js knowledge` lists; another team's domain needs `qa-cli.js cross-domain` | [qa-workflow/registry/knowledge.json](qa-workflow/registry/knowledge.json) · domains [qa-workflow/domains/](qa-workflow/domains/) · team context `teams/<team>/` |
 | Org-wide business overview + roles | [docs/ai/business/](docs/ai/business/) |
@@ -75,13 +76,14 @@ CLAUDE.md orchestrates; `docs/ai/` holds the detail. Routing:
 
 ## 2. Mandatory Story Process
 
-> Operationalizes [docs/ai/QA_PROCESS.md](docs/ai/QA_PROCESS.md)'s seven phases (Phase 0–6) against today's tooling (Jira/Figma/BrowserStack). QA_PROCESS.md is authoritative on methodology; this section is how Claude Code currently executes it — if the two ever diverge, QA_PROCESS.md wins.
+> Operationalizes [docs/ai/QA_PROCESS.md](docs/ai/QA_PROCESS.md)'s seven phases (Phase 0–6) against today's tooling (Argus/Figma/BrowserStack — the tracker is Argus since 27 Dec 2026; Jira and Confluence are retired). QA_PROCESS.md is authoritative on methodology; this section is how Claude Code currently executes it — if the two ever diverge, QA_PROCESS.md wins.
 
-When given a Jira story, follow these steps **in order**. Do **not** generate test cases before story analysis + clarification are complete.
+When given a story — an Argus key such as `BS-<n>`; a Jira-era `B10-<n>` key is resolved with `npm run tracker -- history <KEY>` — follow these steps **in order**. Do **not** generate test cases before story analysis + clarification are complete.
 
 ### STEP 0-pre — Prerequisite Gate (`detect-prerequisites`) ⟵ **runs before everything**
 **Readiness before the story.** Every `/qa-*` workflow starts with `node scripts/doctor.mjs --json` plus one
-check of the Atlassian/Figma connections, and asks for everything missing — team, credentials, installs — in
+check of the tracker and Figma connections (`npm run tracker -- whoami` for the Argus key — Argus since 27 Dec 2026;
+there is no Atlassian connection any more, and a hook blocks every Atlassian tool), and asks for everything missing — team, credentials, installs — in
 ONE batch before the ticket is read. **Nothing the tester has not set up yet blocks a run (operator rule
 2026-11-24):** each gap is a question; anything skipped is recorded in `prerequisites.md` with the step that needs
 it (`fix.when`), the run carries on, and it is asked again right before that step. Only a doctor `blocking` item
@@ -89,8 +91,9 @@ it (`fix.when`), the run carries on, and it is asked again right before that ste
 in chat: name the key and let the user paste it into `credentials.local.js`. A SessionStart hook
 (`.claude/settings.json`) runs the same doctor in `--session-start` mode, so the gaps are known before the
 first message. ([skill — *Readiness*](qa-workflow/skills/detect-prerequisites/SKILL.md).)
-**Then the team.** This process serves every QA team. Team-specific values — Jira project, bug issue type,
-squad + components, BrowserStack project and suite folder — come ONLY from the selected **team profile**
+**Then the team.** This process serves every QA team. Team-specific values — the Argus project(s) and the
+write allowlist (`tracker.projects` + `tracker.storyProjects`), bug components, the live-bugs PRD, BrowserStack
+project and suite folder — come ONLY from the selected **team profile**
 (`teams/<team>.json`, chosen via `team` in `credentials.local.js` or `QA_TEAM`; [teams/README.md](teams/README.md)).
 **Never use another team's values as a default** — the reference team's (`card-core`) included. No team
 selected, or a needed value still `TODO` → ask in the same batch below, and write the answers into the team file.
@@ -108,9 +111,9 @@ own wrong URL / API version / path* until the vendor's current API reference say
 ([skill](qa-workflow/skills/detect-prerequisites/SKILL.md) · [QA_PROCESS](docs/ai/QA_PROCESS.md) Phase 0.)
 
 ### STEP 0 — Create the per-story artifact folder
-At the very start, create the story's own folder **directly under the repo root** — `<repo root>\<JIRA_TICKET_ID>\` — with the standard subfolders if it doesn't exist (`requirements-analysis/ figma-analysis/ hls/ browserstack/ testcases/ automation/ execution-reports/ screenshots/ defects/ evidence/`). **All** outputs for the story go here and are reused on any retest/update.
+At the very start, create the story's own folder **directly under the repo root** — `<repo root>\<TICKET_KEY>\`, named by the tracker key (Argus since 27 Dec 2026, D1: `BS-<n>\` for a new story; a Jira-era folder keeps its `B10-<n>\` name, is never renamed, and is pointed at its Argus item with `qa-cli.js tracker-link <storyDir> --argus <KEY> --imported-from <B10-KEY>`) — with the standard subfolders if it doesn't exist (`requirements-analysis/ figma-analysis/ hls/ browserstack/ testcases/ automation/ execution-reports/ screenshots/ defects/ evidence/`). **All** outputs for the story go here and are reused on any retest/update.
 
-> **Story folders are NOT committed (changed 2026-08-10).** `/B10-*/` is gitignored in full. This
+> **Story folders are NOT committed (changed 2026-08-10).** `/B10-*/` is gitignored in full (today every `/<KEY>-<n>/` folder, so `BS-<n>/` too). This
 > repo carries the **workflow**; a run's output is local to whoever ran it. Anything that turns out
 > to be **reusable** is promoted into `automation/` — it does not stay in a story folder. That rule
 > exists because the old "track `B10-*/automation/`" convention let **nine** copies of
@@ -118,16 +121,16 @@ At the very start, create the story's own folder **directly under the repo root*
 > depend on files that disappear the moment a story folder is cleaned up. The shared BrowserStack
 > tooling now lives once at [`automation/browserstack/`](automation/browserstack/). (The QA Platform derives this via `storyDir(jiraKey)` = companion/repo root; runtime data — SQLite DB, logs, browser sessions — stays in the separate workspace, never in the story folder.)
 
-- The story's `automation/` holds **story-specific only**: `framework-reference.md` (reuse map) + README (run commands + BrowserStack traceability table) + generators. **Generated automation code (Java test class `B10_<id>_<Feature>Tests`, page objects, helpers, story suite XML) lives inside the Java framework** — single source, never copied into the story folder. ([automation-generation.md](docs/ai/automation/automation-generation.md) §8.)
+- The story's `automation/` holds **story-specific only**: `framework-reference.md` (reuse map) + README (run commands + BrowserStack traceability table) + generators. **Generated automation code (Java test class named from the story key — D1: `BS_<n>_<Feature>Tests` for an Argus story, `B10_<id>_<Feature>Tests` for a Jira-era one — page objects, helpers, story suite XML) lives inside the Java framework** — single source, never copied into the story folder. ([automation-generation.md](docs/ai/automation/automation-generation.md) §8.)
 - **Legacy Playwright stories only:** shared JS page objects/helpers/config live once at **`<repo root>\automation\`** (`pages/ helpers/ config/`) and are **runnable in place**; a legacy story's `automation/tests/` holds its specs, and the imported cross-story suite lives at [`automation/legacy/`](automation/legacy/). **There is no mirror.** The external `D:\Playwright\b55168_pom` was imported into the repo on 2026-08-10 — it was never a git repository, so it was never pushed and every reference to it broke for anyone who cloned this repo. Do not re-create an out-of-repo copy. Applies to maintaining existing suites or explicit-request Playwright — not to new generation.
 
 Full standard + rules: [docs/ai/release-validation.md](docs/ai/release-validation.md) §6. Generation contract + reuse-before-build: [docs/ai/automation/automation-generation.md](docs/ai/automation/automation-generation.md) · [docs/ai/automation/coding-standards.md](docs/ai/automation/coding-standards.md).
 
 ### STEP 1 — Requirements Analysis
-Analyze the Jira description, **acceptance criteria, and comments** (comments may override/clarify/invalidate the original AC — always include comment analysis), plus linked docs, attachments, related tickets, PRD, and technical design. Identify: business objective, functional + non-functional requirements, dependencies, risks, missing requirements, testability concerns. Use the Atlassian (Jira/Confluence) MCP to fetch.
+Analyze the story's description, **acceptance criteria, and comments** (comments may override/clarify/invalidate the original AC — always include comment analysis), plus linked docs, attachments, related tickets, PRD, and technical design. Identify: business objective, functional + non-functional requirements, dependencies, risks, missing requirements, testability concerns. **Fetch through the tracker contract, never a tracker tool directly (Argus since 27 Dec 2026; Jira and Confluence are retired and every Atlassian tool is blocked):** `npm run tracker -- snapshot <KEY> --out <storyDir>/requirements-analysis/story-snapshot.json` (description, comments, attachments, links, parent, children, checklists, the PRD and its spec, every AC source with its origin), then `node qa-workflow/bin/qa-cli.js fingerprint <storyDir> --snapshot <that file>`. Specs and PRDs live in **Argus docs or Google Docs**: a Google Doc (`prdDocLink` in the snapshot) is read with the Google Drive connector and its text and read time are recorded in that snapshot entry before fingerprinting. A Jira-era key, or a Jira-era link inside the story, is read with `npm run tracker -- history <KEY>` (local-first, never contacts Jira, reports what is missing). ([story-analysis](qa-workflow/skills/story-analysis/SKILL.md) · [automation/tracker/README.md](automation/tracker/README.md).)
 
 ### STEP 2 — Figma Analysis
-If Figma exists, **take the Figma link from THIS story's Jira ticket** (description/attachments/comments) — the **file key is per-story** and lives in that URL (`/design/<FILE_KEY>/…?node-id=<frame>`); never reuse another story's key. **Capture frames via the authenticated Playwright browser session — `Ctrl+Shift+C` (Copy as PNG) — the primary method** (session-gate first; never mark "blocked"): it renders each node at **2× natively, no editor chrome**, and is immune to the Starter-plan limits that break the other channels. Derive the per-story key with `FigmaExporter.fileKeyFromUrl(storyUrl)`; for a large multi-frame section use the `Ctrl+Shift+E → ZIP` bulk variant of the same browser channel. **Fallbacks (in order):** the **Figma REST API** (`exportNodes`/`exportPage` at `scale=2`) when quota is available (paid seat / service PAT / after a reset), then the **Figma MCP** — both rate-limited on this Starter-plan account (REST monthly-quota `429`; MCP View-seat tool-call cap). The API token **and** the saved browser session (`figma-auth.json`) are shared across stories. Then analyze screens, flow, navigation, states, validations, error/empty states, copy, and localization. Compare Figma against the description, AC, comments, and technical requirements; surface gaps, contradictions, ambiguities, missing validations/edge cases. (Fetch + visual-comparison method incl. fallbacks: [docs/ai/testing-process.md](docs/ai/testing-process.md) §4.1/§4.5.)
+If Figma exists, **take the Figma link from THIS story** (its Argus description/attachments/comments, in the story snapshot) — the **file key is per-story** and lives in that URL (`/design/<FILE_KEY>/…?node-id=<frame>`); never reuse another story's key. **Capture frames via the authenticated Playwright browser session — `Ctrl+Shift+C` (Copy as PNG) — the primary method** (session-gate first; never mark "blocked"): it renders each node at **2× natively, no editor chrome**, and is immune to the Starter-plan limits that break the other channels. Derive the per-story key with `FigmaExporter.fileKeyFromUrl(storyUrl)`; for a large multi-frame section use the `Ctrl+Shift+E → ZIP` bulk variant of the same browser channel. **Fallbacks (in order):** the **Figma REST API** (`exportNodes`/`exportPage` at `scale=2`) when quota is available (paid seat / service PAT / after a reset), then the **Figma MCP** — both rate-limited on this Starter-plan account (REST monthly-quota `429`; MCP View-seat tool-call cap). The API token **and** the saved browser session (`figma-auth.json`) are shared across stories. Then analyze screens, flow, navigation, states, validations, error/empty states, copy, and localization. Compare Figma against the description, AC, comments, and technical requirements; surface gaps, contradictions, ambiguities, missing validations/edge cases. (Fetch + visual-comparison method incl. fallbacks: [docs/ai/testing-process.md](docs/ai/testing-process.md) §4.1/§4.5.)
 
 ### STEP 3 — Clarification Phase  ⟵ *clarify-first; this step may STOP and ask*
 Use the **grill-me** skill. Ask every question needed to fully understand business logic, edge cases, state transitions, dependencies, validation rules, permissions, and data requirements. **Do not proceed until scope, requirements, and ambiguities are resolved.** Challenge assumptions.
@@ -139,14 +142,14 @@ Produce: **Impacted Areas**, **Regression Areas**, **Smoke Coverage**, **Automat
 Explore the **current** application before designing cases when understanding is missing: ambiguous requirements or Figma states, undocumented existing flows, dependency/reachability questions, suspected edge cases, colliding upcoming scope, or an impacted area nobody has looked at. It buys **observability of the upcoming change** — it produces no verdicts and files no defects (nothing has been delivered to be wrong). Feed it into STEP 6. **Skipping is a stated decision with a reason, never a silent omission.** ([skill](qa-workflow/skills/exploratory-testing/SKILL.md) Mode A · [docs/ai/exploratory-testing.md](docs/ai/exploratory-testing.md).)
 
 ### STEP 5 — High Level Scenarios (HLS)
-Generate HLS and **add them to Jira as a separate checklist section — never modify the original AC**.
+Generate HLS and **add them to the story as a separate checklist — never modify the original AC**. Since 27 Dec 2026 that is a native Argus checklist titled `HLS || <Story Name>`, one item per scenario, posted and read back by `npm run post-hls -- --story <KEY> --file <storyDir>/hls/<file>.md` (`--dry` first; `--replace` to replace the story's existing HLS checklist).
 
-> **The Jira post contains the HLS and NOTHING ELSE (operator instruction 2026-08-10).** No open
+> **The HLS post contains the HLS and NOTHING ELSE (operator instruction 2026-08-10; the post is the Argus checklist since 27 Dec 2026).** No open
 > questions, no clarification list, no analysis notes, no risk commentary, no "for planning" asides.
 > Clarification questions live in `clarification/clarifications.md`; gaps live in
-> `testcases/coverage-notes.md`. **A question reaches Jira only when the operator says it needs the
+> `testcases/coverage-notes.md`. **A question reaches the tracker only when the operator says it needs the
 > Product Owner** — then, and only then, post it as a **separate** comment containing just those
-> questions. Questions raised at the clarification gate and answered by the operator are **internal**
+> questions (`npm run tracker -- comment <KEY> --file <body.md>`, `--dry` first). Questions raised at the clarification gate and answered by the operator are **internal**
 > and never published. *(Lesson `card/L-03`: nine questions once went up
 > with an HLS comment unasked; the operator had already answered four of them.)*
 
@@ -223,7 +226,7 @@ Take the **approved** cases → generate the BrowserStack-compatible CSV → **c
 node automation/browserstack_test_run.js --folder-url "<the shared folder link>" --story <TICKET> --dry
 node automation/browserstack_test_run.js --folder-url "<the shared folder link>" --story <TICKET>
 ```
-It derives project + folder from the link, sets **`automation_status = automated`** on exactly the cases bound to a test by `@TmsLink`, creates **one run per platform** (mirrored classes share `@TmsLink` ids, so a shared run would have the second platform overwrite the first), attaches the recorded results, and **verifies every write by reading it back** — a `200` from this API is not proof. Record the run ids in the story report. Full contract, result sourcing and the API traps: [docs/ai/browserstack-process.md](docs/ai/browserstack-process.md) §10.8.
+It derives project + folder from the link, sets **`automation_status = automated`** on exactly the cases bound to a test by `@TmsLink`, creates **one run per platform** (mirrored classes share `@TmsLink` ids, so a shared run would have the second platform overwrite the first), attaches the recorded results, and **verifies every write by reading it back** — a `200` from this API is not proof. Record the run ids in the story report. **Story and bug keys in BrowserStack's `issues` (Argus since 27 Dec 2026):** a Jira-era `B10-<n>` key goes in as before; an Argus key is **left out** of `issues` until open item **A8** confirms BrowserStack accepts a non-Jira key — the BrowserStack scripts drop it and print one line saying so; never add it by hand. Full contract, result sourcing and the API traps: [docs/ai/browserstack-process.md](docs/ai/browserstack-process.md) §10.8.
 
 ### STEP 7b — Manual execution of the approved suite  ⟵ **BEFORE any automation is written**
 **Standing instruction (operator, 2026-08-20).** As soon as the cases are approved, execute the approved
@@ -247,10 +250,10 @@ stops after the manual pass, **`automation` is owed** and needs a recorded opera
 1. **Application discovery** — if URL missing, ask for it. Explore navigation, behavior, journeys, dependencies, story impact, using the interactive browser (Playwright MCP) and the framework catalogs ([docs/ai/automation/](docs/ai/automation/)).
 2. **Exploratory testing** — generate notes ([docs/ai/exploratory-testing.md](docs/ai/exploratory-testing.md)).
 3. **Manual execution of the approved suite** (STEP 7b) — **before automation.** Per-case verdict + evidence → `execution-reports/manual-execution.md`, including the cases excluded from automation.
-4. **Automation** — **Java + Selenium inside the Java framework** per [docs/ai/automation/automation-generation.md](docs/ai/automation/automation-generation.md): discover the framework (configurable path), learn it, reuse-before-build, one story test class (`B10_<id>_<Feature>Tests`) with one `@TmsLink`-bound test per automatable BrowserStack case; automate the **operator-selected** cases; `mvn test-compile` green before recording. Playwright only on explicit request.
+4. **Automation** — **Java + Selenium inside the Java framework** per [docs/ai/automation/automation-generation.md](docs/ai/automation/automation-generation.md): discover the framework (configurable path), learn it, reuse-before-build, one story test class (`BS_<n>_<Feature>Tests` for an Argus story, D1; `B10_<id>_<Feature>Tests` for a Jira-era one) with one `@TmsLink`-bound test per automatable BrowserStack case; automate the **operator-selected** cases; `mvn test-compile` green before recording. Playwright only on explicit request.
 5. **Automated execution & reporting** — execute; generate the HTML report (tests, pass/fail, screenshots, evidence, coverage, defects), folding in the manual results.
 6. **Visual Testing** ([docs/ai/QA_PROCESS.md](docs/ai/QA_PROCESS.md) Phase 5) — compare each captured screen against its Figma design, deterministic-first, AI only on the residual; produce visual findings + report. ([docs/ai/testing-process.md](docs/ai/testing-process.md) §4.)
-7. **Defect reporting** — file Jira bugs, functional and visual, via `node automation/file_jira_bug.js` (§10 below is binding).
+7. **Defect reporting** — file the bugs in **Argus** (since 27 Dec 2026), functional and visual, via `npm run file-bug -- --spec <bug.json>` (`--dry` first) — §8.1 below is binding. `automation/file_jira_bug.js` now refuses (exit 3).
 8. **QA Summary** ([docs/ai/QA_PROCESS.md](docs/ai/QA_PROCESS.md) Phase 6) — consolidate functional + visual results, coverage, risks, and a clear recommendation into the story's report.
 
 ## 4. Mobile Story Process (user provides iOS + Android BrowserStack app IDs)
@@ -264,7 +267,7 @@ Execution detail (capabilities, OTP, taps, keypads, accumulators): [docs/ai/brow
 ---
 
 ## 5. Quality Gates (story not complete until ALL pass)
-✓ **No unratified coverage-changing decision** (`qa-cli.js coverage-change list`) · ✓ **Story branch created in BOTH repos** (`<year>/sprintQ<n>.<n>/<ticket>-<slug>`) · ✓ AC covered · ✓ HLS created (in Jira) · ✓ Test cases created · ✓ **Test cases reviewed AND operator-approved** · ✓ BrowserStack import verified · ✓ Exploratory testing done · ✓ Regression areas identified · ✓ **Automation completed** · ✓ Defects reported · ✓ HTML report generated · ✓ Documentation updated. Full criteria + report standard: [docs/ai/release-validation.md](docs/ai/release-validation.md).
+✓ **No unratified coverage-changing decision** (`qa-cli.js coverage-change list`) · ✓ **Story branch created in BOTH repos** (`<year>/sprintQ<n>.<n>/<ticket>-<slug>`, the key in lowercase — D1: `…/bs-<n>-<slug>`) · ✓ AC covered · ✓ HLS created (on the story in Argus — `npm run post-hls`, read back) · ✓ Test cases created · ✓ **Test cases reviewed AND operator-approved** · ✓ BrowserStack import verified · ✓ Exploratory testing done · ✓ Regression areas identified · ✓ **Automation completed** · ✓ Defects reported · ✓ HTML report generated · ✓ Documentation updated. Full criteria + report standard: [docs/ai/release-validation.md](docs/ai/release-validation.md).
 
 **Deferral is the operator's call, never yours (changed 2026-07-29, operator-approved).** This gate
 previously read *"Automation completed **(or deferred with reason)**"* — the only self-granted exemption
@@ -305,11 +308,12 @@ Before updating ANY documentation (CLAUDE.md, `docs/ai/**`, memory):
 
 | Item | Value / Rule |
 |------|--------------|
-| **Team values** (Jira project, bug issue type, squad + components, BrowserStack project + suite folder) | **`teams/<team>.json`** for the selected team (`team` in `credentials.local.js` / `QA_TEAM`) — read through `automation/config/team.js`. Never another team's values; no team or a `TODO` → ask ([teams/README.md](teams/README.md)) |
+| **Team values** (Argus project(s) + write allowlist, bug components, live-bugs PRD, BrowserStack project + suite folder; the `jira` block is LEGACY, kept only so Jira-era keys resolve) | **`teams/<team>.json`** for the selected team (`team` in `credentials.local.js` / `QA_TEAM`) — read through `automation/config/team.js`. Never another team's values; no team or a `TODO` → ask ([teams/README.md](teams/README.md)) |
+| **Tracker** | **Argus** since 27 Dec 2026 (Jira and Confluence retired). Key `argusApiKey` in `credentials.local.js` or env `ARGUS_API_KEY`, checked with `npm run tracker -- whoami`. Story keys `<PROJECT>-<n>` (e.g. `BS-<n>`); PRDs are `PRD <n>`. A Jira-era `B10-<n>` key: `npm run tracker -- history <KEY>` — never a Jira call |
 | App build | `com.breadfast.testing` |
 | Devices | iPhone 14 / iOS 18 (`XCUITest`); Samsung Galaxy S23 / Android 13 (`UiAutomator2`) |
 | Arabic locale caps | `appium:language: ar`, `appium:locale: EG` — **top-level**, never in `bstack:options` |
-| Active session ID | `<storyDir>/current_session.txt` — **per story**, written by that story's own session script (e.g. `B10-XXXXX/current_session.txt`). There is no global session file; the old `D:/BreadfastQA/current_session.txt` never existed at that path. |
+| Active session ID | `<storyDir>/current_session.txt` — **per story**, written by that story's own session script (e.g. `BS-<n>/current_session.txt`; Jira-era `B10-XXXXX/current_session.txt`). There is no global session file; the old `D:/BreadfastQA/current_session.txt` never existed at that path. |
 | Login OTP | **Google Chat `#testing-otp` space** — the framework's `OtpFactory` reads it via `GoogleChatApiClient.findMessageForOTP(phone, method)`; enter with `typeDigitsW3C`. **Slack is retired** (its `#testing-otp` channel `C04TK0FM329` has carried nothing since 2026-06-24) |
 | **Product quick reference** (product OTP gates, test accounts, passcodes, coordinate taps) | **Team-scoped** — your domain's files, listed by `node qa-workflow/bin/qa-cli.js knowledge`. Never another team's. |
 | Arabic registration button | XPath label `إنشاء حساب` (no `ال`) |
@@ -319,7 +323,8 @@ Session mechanics, keypad maps, API patterns, element/locator reference: [docs/a
 ---
 
 ## 8. Tooling
-- **Jira/Confluence:** Atlassian MCP (fetch story/comments, add HLS checklist, file bugs).
+- **Tracker — Argus (since 27 Dec 2026; Jira and Confluence are retired, the Atlassian MCP is removed and a PreToolUse hook blocks every Atlassian tool and any `atlassian.net` call).** Everything goes through the tracker contract, never a tracker tool directly: read a story `npm run tracker -- snapshot <KEY> --out <file>` · a Jira-era key `npm run tracker -- history <KEY>` (local mapping → Argus's Jira block → local archive; never Jira) or `… where <KEY>` · HLS `npm run post-hls -- --story <KEY> --file <hls.md>` · a PO comment `npm run tracker -- comment <KEY> --file <body.md>` · bugs `npm run file-bug -- --spec <bug.json>` (`--update <KEY> [--attach]`, `--verify <KEY>`) · re-parent a bug `npm run tracker -- set-parent <BUG-KEY> <STORY-KEY>` · evidence `npm run argus-attach -- <KEY> <files…>`. Every write: `--dry` first, then read back. Writes stay inside the team's allowlist (`tracker.projects` + `tracker.storyProjects`, D11) unless the operator names another project. ([automation/tracker/README.md](automation/tracker/README.md) · [automation/argus/README.md](automation/argus/README.md).)
+- **Specs / PRD documents:** Argus docs (in the story snapshot) or **Google Docs**, read with the Google Drive connector and recorded in the snapshot with their source and read time. Confluence is retired.
 - **Figma:** Figma MCP (`get_design_context`, `get_screenshot`) — fetch EN + AR frames before execution.
 - **Google Chat:** the `#testing-otp` space is the **live** source for login OTPs, read by the framework's `GoogleChatApiClient` / `OtpFactory` (Node port: [automation/mobile/otp_google_chat.js](automation/mobile/otp_google_chat.js), which handles both message shapes in the space). **Slack is deprecated and no longer works** — `SlackApiClient` still exists but its channel has been silent since 2026-06-24; do not read OTPs from it.
 - **Canonical automation framework (generation target for all new automation — web→Selenium, mobile→Appium):** Java/Appium/Selenium/TestNG/Maven, default `D:\projects`, path configurable (`QA_FRAMEWORK_PATH` → `automation/config/framework.js`; unresolved → ask). Run via Maven + BrowserStack / LambdaTest HyperExecute. Config source of truth: `resources/environments/*.properties`. Contract: [docs/ai/automation/automation-generation.md](docs/ai/automation/automation-generation.md) · catalog: [docs/ai/automation/java-framework.md](docs/ai/automation/java-framework.md).
@@ -330,7 +335,7 @@ Session mechanics, keypad maps, API patterns, element/locator reference: [docs/a
 - **BrowserStack Test Management:** REST **API v2** (`https://test-management.browserstack.com/api/v2`, Basic `username:access_key`). **v1 does not exist and returns a misleading `401` + SSO redirect for valid keys.** Create cases individually via `POST /projects/{PR-x}/folders/{id}/test-cases`; steps go in **`test_case_steps`** (a `steps` payload returns 200 and saves none). Details + traps: [docs/ai/browserstack-process.md](docs/ai/browserstack-process.md) §10.6. Reference impl (shared, any story): [`automation/browserstack/upload_browserstack.js`](automation/browserstack/upload_browserstack.js) — `--cases <story>/automation/gen_browserstack_csv.js --project PR-x --folder <id>`. Tooling index: [`automation/browserstack/README.md`](automation/browserstack/README.md).
 - **BrowserStack test runs + `automation_status` (standard step, any story):** [automation/browserstack_test_run.js](automation/browserstack_test_run.js) — takes the shared **test-case folder link** and does the rest (§10.8). Results are sourced from **App Automate** when the suite ran without `targetRunId`, because `target/surefire-reports` and `logs/test.log` are overwritten by the next run; take the **latest session per test name** and **filter by session `os`**, or the Android leg silently gets filled from an iOS build.
 - **QA workflow entrypoints:** `/qa-shift-left` (pre-dev — analysis **+ the approved, imported coverage baseline**) · `/qa-validate` (post-dev only; reconciles + reuses that baseline, **maintaining** the suite rather than regenerating it) · `/qa-full` (both, end-to-end — use when no baseline exists) · `/qa-demo` (stakeholder demo videos of delivered stories — asks its decisions first, one pilot before the rest). Definitions: [qa-workflow/workflows/](qa-workflow/workflows/).
-- **`qa-cli.js` at a glance** — `init` · `fingerprint-jira/-figma` · `record` · **`status`** (where is this story, what is next, what blocks it — always exits 0) · **`testcase-lint`** (the mechanical review checks; exits 1) · **`visual-coverage`** (every exported design frame compared or excluded-with-a-reason; an `engine:` claim is verified against the engine output; exits 1) · `approve` (operator sign-off + snapshot) · `defer` (postpone what is owed) · **`skip`** (a *conditional* phase deliberately not needed) · **`coverage-change add/approve/reject/list`** (a decision that reduces planned validation — blocks `approve testcases` until ratified) · `reconcile` (`--ignore-lock` to carry a superseded methodology forward) · `branch-check` · `complete-check --profile shift-left|validate|full`. Full usage: the header of [qa-workflow/bin/qa-cli.js](qa-workflow/bin/qa-cli.js).
+- **`qa-cli.js` at a glance** — `init` · `fingerprint --snapshot` (story source = the Argus snapshot) · `fingerprint-figma` · `tracker-link` (point a story — a Jira-era `B10-<n>` folder keeps its name — at its Argus item) · `rebaseline` (move a Jira-era story's provenance to the tracker once, with an operator name) · `fingerprint-jira` (LEGACY: archived Jira JSON only) · `record` (`--derive-sources tracker`; `jira` is a legacy alias) · **`status`** (where is this story, what is next, what blocks it — always exits 0) · **`testcase-lint`** (the mechanical review checks; exits 1) · **`visual-coverage`** (every exported design frame compared or excluded-with-a-reason; an `engine:` claim is verified against the engine output; exits 1) · `approve` (operator sign-off + snapshot) · `defer` (postpone what is owed) · **`skip`** (a *conditional* phase deliberately not needed) · **`coverage-change add/approve/reject/list`** (a decision that reduces planned validation — blocks `approve testcases` until ratified) · `reconcile` (`--ignore-lock` to carry a superseded methodology forward) · `branch-check` · `complete-check --profile shift-left|validate|full`. Full usage: the header of [qa-workflow/bin/qa-cli.js](qa-workflow/bin/qa-cli.js).
 
 ---
 
@@ -340,7 +345,7 @@ Two failures keep recurring, so this is stated at the orchestration layer rather
 Five bugs on one story were once filed and **all five rejected** (lesson `card/L-05`) — the filer had cited
 `docs/ai/bug-reporting.md` in the defect log **without ever opening it**.
 
-**Before creating any Jira bug:**
+**Before creating any bug (in Argus since 27 Dec 2026; Jira is retired and `automation/file_jira_bug.js` refuses with exit 3):**
 1. **Open [docs/ai/bug-reporting.md](docs/ai/bug-reporting.md) and read §1.1 + §4.** A routing-table
    one-liner is an index entry, not knowledge of the content. Citing a doc is not reading it.
 2. **Run the Defect Grounding Gate (§1.1 checks 1–8) as an explicit written pass over your OWN candidate
@@ -354,32 +359,45 @@ Five bugs on one story were once filed and **all five rejected** (lesson `card/L
    imperatives, UI labels in quotes, last step a check · **Actual** short and direct, usually a restatement
    of the title · **Expected** one line using **should**. **No rgb/hex values, weights, ratios or
    methodology in the ticket** — those live in `visual-findings.md` / `defects.md`. Applies to **updates**
-   as well as creates; correct a filed bug with `--update <KEY>`, never by refiling.
+   as well as creates; correct a filed bug with `npm run file-bug -- --spec <bug.json> --update <KEY> [--attach]`,
+   never by refiling.
    Full format + worked example: [docs/ai/bug-reporting.md](docs/ai/bug-reporting.md) §4.0a.
-4. **File with [automation/file_jira_bug.js](automation/file_jira_bug.js)** — `--dry` first, then live.
-   Never hand-assemble a bug through the MCP: the MCP cannot attach files, and it will happily accept a bug
-   with every template field empty.
-5. **Read the script's post-create verify output before saying the bug is filed.** `HTTP 201` is not proof
-   of a well-formed bug.
+4. **File with `npm run file-bug -- --spec <bug.json>`** (`automation/argus/file_bug.js`) — `--dry` first, then
+   live. Never hand-assemble a bug through the claude.ai Argus connector: it cannot upload a file from disk (its
+   `add_attachment` takes base64 or a public URL — [automation/argus/README.md](automation/argus/README.md)), and
+   it runs none of this standard's checks. Evidence added later goes up with `npm run argus-attach -- <KEY> <files…>`
+   (`--dry` first); a bug under the wrong story is moved with `npm run tracker -- set-parent <BUG-KEY> <STORY-KEY>`.
+5. **Read the script's post-create verify output before saying the bug is filed** — it re-reads the bug and
+   compares every intended value; `npm run file-bug -- --verify <KEY>` audits a filed bug the same way.
+   `HTTP 201` is not proof of a well-formed bug.
 
-**The shape (the org-wide B10 bug schema — applies to every team; provenance: lesson `card/L-06`):**
-`Bug` is a **sub-task** → `parent` = the story key · title `[System Testing][<combo>] <specific actual wrong
-behaviour>` · **`description` left EMPTY** · the report lives in **Steps** `customfield_10042` /
-**Actual Result** `10043` / **Expected Result** `10044` · Steps opens with an **Environment block of version +
-build number ONLY** (`IOS : Version: … / Build Number: …`), **no Environment block at all for web bugs**, no
-device/locale/account/session lines, `Language : Arabic` **only** when locale-specific, and
-**`Precondition:` omitted unless genuinely mandatory** · **Actual/Expected read as a senior QA engineer wrote
+**The shape — the Argus bug shape, ratified 27 Dec 2026 (D9)** (it carries the org-wide B10 bug schema of the
+Jira era over to Argus — applies to every team; provenance: lesson `card/L-06`; the Jira-era field ids are kept as
+history in [bug-reporting.md](docs/ai/bug-reporting.md) §4.4; the Argus shape is §4.1):
+a story bug is a **subtask** → `parent` = the story, **in the story's own project**; a **live bug** is standalone in
+the team's project (`tracker.projects`, first entry) and joins the team's live-bugs PRD (`tracker.bug.livePrdId`) —
+*Live* is the **Bug type field value** `Live Bug`, not an issue type · title `[System Testing][<combo>] <specific
+actual wrong behaviour>` (live: `[Live][<area>][<platform>] …`) · Argus has no Steps / Actual / Expected fields, so
+**the report lives in the markdown `description`**: `**Steps :**` then `1-…` lines, `**Actual Result :**`,
+`**Expected Result :**`, every line ending in two spaces (a markdown hard break) · a **mobile** bug opens with an
+**Environment block of version + build number ONLY** (`IOS : Version: … / Build Number: …`), **no Environment block
+at all for web bugs**, no device/locale/account/session lines, `Language : Arabic` **only** when locale-specific,
+and **`Precondition:` omitted unless genuinely mandatory** · **Actual/Expected read as a senior QA engineer wrote
 them** — the fact, the number or exact string, the authority, stop; no methodology notes, hedging or
 "Note for triage" paragraphs ·
-fields Severity `10076`, Testing Phase `10078`, Bug type `10079`, Environment `10348`, Platform `10467`,
-Squad `10183`, Components, Priority, Labels — **Jira project, bug issue type, Squad, Components, Labels and Environment
-come from the team profile** (`teams/<team>.json`; the filer fills them and rejects a parent outside the team's
-project) · **no AC numbers in the title or ANY field** ·
+fields Bug type (`System Bug` / `Live Bug`), Bug Category (Functional · UI/UX · Performance · Change request ·
+Security), Severity (Blocker · Critical · High · Major · Minor · Enhancement), Testing Phase (System testing ·
+Regression testing · Sanity testing · Production (Bug/Incidence)), Platform (IOS · Android · BE · FE · Both
+(IOS,Android)), Priority, Components = **Argus labels** — **the target project, Components and the live-bugs PRD
+come from the team profile** (`teams/<team>.json` `tracker` block; the filer fills them and refuses a write outside
+the team's allowlist, `tracker.projects` + `tracker.storyProjects`, unless the operator names the project) ·
+Environment (KSA/Egypt) and Huawei have **no Argus field** (part of D9) · **no AC numbers in the title or ANY field** ·
 **attachments are mandatory: `actual-*.png` + `design-*.png` + a `F-0N-*.mp4` screen recording**, and **every still and the recording must carry an INDICATOR marking where the issue is** (`automation/visual/annotate.js`; a change or drift needs a before/after pair on the same element) — §4.0b, uploaded
-via the REST attachments endpoint with the correct per-file `Content-Type`.
+by the filer (or `npm run argus-attach`), which reads the attachment list back and compares the bytes.
 
-If a filed bug turns out to be invalid, **retract it explicitly** — comment the reason on the ticket and
-correct `defects.md`, the QA summary and every report that cited it.
+If a filed bug turns out to be invalid, **retract it explicitly** — comment the reason on the bug
+(`npm run tracker -- comment <KEY> --file <body.md>`; a Jira-era bug's Argus copy comes from
+`npm run tracker -- where <KEY>`) and correct `defects.md`, the QA summary and every report that cited it.
 
 ## 9. Session Continuity
 Resuming: read memory (`MEMORY.md` + session files), verify the BrowserStack session is alive, take a fresh screenshot, read labels to orient, continue from the last known state. Memory dir: your per-user Claude memory for this repo (`~/.claude/projects/<repo-path-slug>/memory/` — outside the repo; each engineer has their own). It is personal: anything another team or engineer needs belongs in the repo (core, a domain, or `teams/<team>/`), never only in memory.

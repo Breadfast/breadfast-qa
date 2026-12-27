@@ -89,7 +89,7 @@ test('the gate rules survived the knowledge move (core-rules presence)', () => {
   const claude = read('CLAUDE.md');
   for (const phrase of [
     'Reviewing is yours; approving is not',
-    'The Jira post contains the HLS and NOTHING ELSE',
+    'The HLS post contains the HLS and NOTHING ELSE',
     'Defect Grounding Gate',
     'complete-check',
     'coverage-changing decision',

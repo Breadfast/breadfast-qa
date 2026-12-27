@@ -26,7 +26,7 @@ metadata:
 Turn the design into the **expected side** — export frames and produce a structured design analysis.
 
 ## Inputs
-- **This story's Figma URL** (from the ticket; per-story file key). Never reuse another story's key. If the user supplies a corrected/updated Figma URL, **that overrides the ticket's link(s)** — record the supersession.
+- **This story's Figma URL** (from the story's Argus description/attachments/comments — the story snapshot; per-story file key). Never reuse another story's key. If the user supplies a corrected/updated Figma URL, **that overrides the ticket's link(s)** — record the supersession.
 - Derive the per-story key with `FigmaExporter.fileKeyFromUrl(url)`. Capture EN **and** AR frames at **2×**
   via the **Capture channels** order below — browser session **PRIMARY**, `exportNodes`/`exportPage`
   (REST, `scale=2`) only as the **fallback** when quota allows.
@@ -75,7 +75,7 @@ Rules, in order:
    loading, error, success, empty …). If captured frames < expected states, that is an **open item to resolve now**, not
    a `partial` to defer. `partial` is only legitimate when the state is **absent from the design**, and then say so
    explicitly ("no frame exists for AC-02") rather than "not captured".
-6. **Verify the story's node id still resolves.** A `node not found` from a Jira Design link means the file was
+6. **Verify the story's node id still resolves.** A `node not found` from the story's design link means the file was
    restructured — re-locate the cluster and **report the dead link** as a finding.
 
 > **Do not mark `figma-analysis` `complete` until every sibling frame in the cluster is captured** with its live node id

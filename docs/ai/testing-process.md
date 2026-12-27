@@ -26,7 +26,7 @@ Standing rules:
 - Production safety: only the test build `com.breadfast.testing`, never production credentials/endpoints.
 - **Verify persistence/traceability ACs on the destination, not the request.** Any AC with verbs like *recorded / logged / traceable / audited / persisted / reflected / reported* must be confirmed on the actual destination surface — the audit log, report screen, transaction history, or DB — **never** inferred from "the request sent the field and returned 200." Accepting input ≠ persisting/tracing it. Your domain names the product's destinations (audit trail, report screens, transaction history). *(Lesson `card/L-12`: a request returned 200 with the right id but was never written to the audit trail.)*
 - **Never turn an unverified item into a ✅.** If a surface or AC was not actually checked, mark it ⚠️ not-verified (or ⛔), never PASS.
-- **Ask for missing credentials/access up front; never silently skip a step.** Known needs: BrowserStack UI login (TM CSV import), Jira API token (attachments / REST), the product's admin-portal login.
+- **Ask for missing credentials/access up front; never silently skip a step.** Known needs: BrowserStack UI login (TM CSV import), the Argus API key (`ARGUS_API_KEY` or `argusApiKey` in `credentials.local.js` — reads, bugs, attachments; Argus since 27 Dec 2026, replacing the retired Jira token), the product's admin-portal login.
 
 ### Scope expansion (2026 update)
 This work now spans the **full QA lifecycle**, including authoring and running automation (Playwright + Appium + API/DB). This supersedes the earlier "this is NOT automated/API testing" statement. Manual visual QA remains the core; automation is a first-class deliverable when the story warrants it. See [automation/reusable-components.md](automation/reusable-components.md) — always reuse existing framework assets before writing new ones.
@@ -119,7 +119,8 @@ A test case is not complete without a Figma comparison result. Three non-negotia
 
 > **⚠️ The Figma file key is PER-STORY.** It is NOT a constant. Every story links its own Figma
 > design; the key lives in that URL — `https://www.figma.com/design/<FILE_KEY>/<name>?node-id=<frame>`.
-> Always read the Figma link from the Jira story under test (description / attachments / comments),
+> Always read the Figma link from the story under test in Argus (description / attachments / comments — the
+> story snapshot from `npm run tracker -- snapshot <KEY>` holds all three; Argus since 27 Dec 2026),
 > then derive the key with `FigmaExporter.fileKeyFromUrl(storyFigmaUrl)`. The node IDs are per-story
 > too (from each frame's `node-id`). **The only thing reused across stories is the API token**
 > (`automation/config/figma.js` / `FIGMA_API_TOKEN`) — never hardcode a file key or node IDs in the

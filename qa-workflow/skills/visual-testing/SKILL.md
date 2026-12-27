@@ -67,7 +67,7 @@ comparison rules (dynamic-content exclusion taxonomy + tolerances, per the opera
 4. **Merge** deterministic + residual findings; record (Component · Category · Severity · Expected ·
    Actual · Root Cause · Recommendation); group recurring by shared component/token.
 5. Generate annotated side-by-side evidence via `automation/helpers/VisualComparisonHelper.js`
-   (`compareScreenWithFindings` → red-annotated PNGs for Jira). Only confirmed defects are annotated.
+   (`compareScreenWithFindings` → red-annotated PNGs for the Argus bug). Only confirmed defects are annotated.
 5a. **Record every REJECTED finding with the rejection schema — rejecting a claim never closes the
    requirement.** A finding is an observation *plus a claim*; a wrong colour reading, a stale or
    below-the-fold capture, the wrong fixture, the wrong route into the state, a headless-vs-headed

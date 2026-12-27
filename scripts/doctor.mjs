@@ -194,7 +194,7 @@ if (!MODE_SESSION) {
 const CREDENTIALS_REL = 'automation/config/credentials.local.js';
 const CREDENTIALS = [
   // Jira is retired (27 Dec 2026, D4): no Jira credential is asked for. Argus is the tracker.
-  { name: 'Argus API key', env: 'ARGUS_API_KEY', key: 'argusApiKey', when: 'bug-filing', secret: true,
+  { name: 'Argus API key', env: 'ARGUS_API_KEY', key: 'argusApiKey', when: 'start', secret: true,
     needFor: 'reading stories and filing bugs with evidence in Argus (REST)',
     where: 'argus.breadfast.app → Account settings → API keys (/account/api-keys); shown once' },
   { name: 'BrowserStack Test Management username', env: 'BS_TM_USERNAME', key: 'bsTmUsername', when: 'import', secret: false,

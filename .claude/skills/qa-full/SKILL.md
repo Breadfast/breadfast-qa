@@ -2,13 +2,13 @@
 name: qa-full
 description: >-
   Full QA lifecycle (Workflow 3) — the original end-to-end QA process in one run: Pre-Development
-  baseline (requirements, figma-analysis, clarifications, impact, HLS → published to Jira, test cases,
+  baseline (requirements, figma-analysis, clarifications, impact, HLS → published to Argus, test cases,
   the test-case review/approval gate, BrowserStack import) followed by Post-Development validation
   (test-case reconciliation, manual execution of the approved suite, automation, execution across the story's platform × locale combos, visual testing, defects, QA summary).
   Use when a delivered story has NO shift-left baseline, or when the user wants the whole process
   start-to-finish in a single pass. If a baseline already exists prefer qa-validate; if implementation has
   not landed yet prefer qa-shift-left. Two planned stops — clarification and test-case approval — then
-  auto-run. Takes a Jira ticket key (e.g. B10-XXXXX).
+  auto-run. Takes an Argus story key (e.g. BS-<n>); a Jira-era B10 key is resolved with `npm run tracker -- history`.
 ---
 
 # qa-full — entrypoint
@@ -19,7 +19,7 @@ description: >-
 ## What to do
 0. **Readiness first — before reading the ticket.** If the doctor reports `firstRun: true`, run the one-time
    [`qa-setup`](../qa-setup/SKILL.md) workflow first, then come back here. Run `node scripts/doctor.mjs --json`, check the
-   Atlassian/Figma connections, and ask for everything missing (team, credentials, installs — for a mobile
+   Argus key (`npm run tracker -- whoami`) and the Figma connection, and ask for everything missing (team, credentials, installs — for a mobile
    story also the App Automate keys; for automation the Java framework path) in ONE batch, exactly as in the
    *Readiness* section of [`detect-prerequisites`](../../../qa-workflow/skills/detect-prerequisites/SKILL.md).
    Re-run the doctor only to confirm what was added. **Nothing the tester hasn't done yet stops the run**:
@@ -29,7 +29,8 @@ description: >-
    **Team knowledge:** the brief names the selected team. Its product knowledge is ONLY what
    `node qa-workflow/bin/qa-cli.js knowledge` lists. Never read another team's domain (`qa-workflow/domains/<d>/`)
    or `teams/<other>/` folder. A story that needs one gets an operator-approved `qa-cli.js cross-domain` first.
-1. Determine the **ticket** (e.g. `B10-XXXXX`) and optional `figmaUrl` / `appUrl` / `mobileAppIds`.
+1. Determine the **ticket** — an Argus story key (e.g. `BS-<n>`); a Jira-era key (`B10-<n>`) is resolved to its Argus
+   item with `npm run tracker -- history <KEY>` — and optional `figmaUrl` / `appUrl` / `mobileAppIds`.
 2. Execute **[`qa-workflow/workflows/qa-full.md`](../../../qa-workflow/workflows/qa-full.md)** exactly:
    - **Phase A** = `qa-shift-left.md` Steps 0–9 (init → story-analysis → figma-analysis → **grill-me
      gate** → impact → *conditional* exploratory analysis → HLS+publish → test cases → **review +
@@ -64,8 +65,9 @@ description: >-
   `qa-full@2.0` — only the state-level `generatedBy` names the workflow.
 - **Invoking `qa-full` authorizes the run, not the coverage it designs.** Never run `qa-cli.js approve`
   yourself; the approval gate is an operator decision even inside a one-pass run.
-- Outward actions (publishing the HLS checklist to Jira — a **separate** checklist, never editing the
-  original AC; BrowserStack uploads; filing Jira bugs) are done per the workflow.
-- **The HLS post to Jira is HLS-ONLY** — no questions, no clarification list, no analysis commentary.
-  Questions reach Jira **only** when the operator says an item needs the Product Owner, and then as a
-  separate comment. Gate questions the operator answered are internal and never published.
+- Outward actions (publishing the HLS checklist to Argus with `npm run post-hls` — a **separate** checklist, never
+  editing the original AC; BrowserStack uploads; filing Argus bugs with `npm run file-bug`, `--dry` first) are done
+  per the workflow (Argus since 27 Dec 2026).
+- **The HLS post to Argus is HLS-ONLY** — no questions, no clarification list, no analysis commentary.
+  Questions reach Argus **only** when the operator says an item needs the Product Owner, and then as a
+  separate comment (`npm run tracker -- comment`). Gate questions the operator answered are internal and never published.

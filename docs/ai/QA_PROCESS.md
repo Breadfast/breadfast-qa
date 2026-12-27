@@ -67,7 +67,7 @@ evidence actually covers*. Generalising a correct measurement of **one** state i
 > found them by hand on a build already signed off PASS 6/6.
 
 **Interaction with the clarifications materiality gate** ([contract](architecture/qa-artifact-contract.md)
-§5.2): a *cosmetic* Jira change carries `clarifications` forward, but **never carries an open coverage
+§5.2): a *cosmetic* story change in the tracker (Argus since 27 Dec 2026) carries `clarifications` forward, but **never carries an open coverage
 change forward as settled** — a `proposed` decision stays `proposed` across reconciliation, and an
 `approved` one is re-opened when the AC it affects materially changes.
 
@@ -134,7 +134,7 @@ minutes.
 
 **Activities**
 1. Enumerate the required inputs by category: **access** (URLs, credentials, API tokens), **destinations**
-   (test-management project/folder, Jira parent, report paths), **targets** (app IDs, build under test,
+   (test-management project/folder, the tracker parent story — Argus since 27 Dec 2026 — report paths), **targets** (app IDs, build under test,
    device/OS matrix), **test data** — including any record an AC names explicitly — **backend state**
    (migrations run, flags on, account status), **design** (file key + node ids for *this* story; is the
    linked design alive?), and **platform/locale scope**.
@@ -175,13 +175,13 @@ each "have" backed by the call that proved it.
 **Purpose:** fully understand what the story must deliver and constrain the QA effort before any test is designed.
 
 ### Inputs
-- The Jira story (description, comments, attachments, linked tickets).
+- The story in the tracker (Argus since 27 Dec 2026): description, comments, attachments, linked items, and its PRD and spec (an Argus doc or a Google Doc).
 - Acceptance Criteria (AC).
 - The existing implementation/behavior of the affected area.
 - Architecture constraints (dependencies, permissions, data prerequisites, platform limits).
 
 ### Activities
-1. **Jira Story analysis** — extract the business objective, functional and non-functional requirements, dependencies, and risks. **Comments may override or invalidate the original AC — always analyze them.**
+1. **Story analysis** — extract the business objective, functional and non-functional requirements, dependencies, and risks. **Comments may override or invalidate the original AC — always analyze them.**
 2. **Acceptance Criteria analysis** — restate each AC as an atomic, testable statement. Flag any AC that is ambiguous, untestable, or missing.
 3. **Existing implementation review** — determine current behavior so "expected vs actual" is grounded, and identify regression surface.
 4. **Architecture constraints** — record prerequisites (roles, seeded data, feature flags, environment), platform differences, and anything that limits how a case can be executed.

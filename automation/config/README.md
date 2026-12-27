@@ -21,7 +21,8 @@ cp automation/config/credentials.local.example.js automation/config/credentials.
 Or set environment variables instead (preferred on CI / shared machines):
 `ARGUS_API_KEY`, `BROWSERSTACK_EMAIL`, `BROWSERSTACK_PASSWORD`
 (optional: `BS_TM_USERNAME`, `BS_TM_API_TOKEN`). Argus usage: [automation/argus/](../argus/README.md).
-Env vars win over `credentials.local.js`.
+Env vars win over `credentials.local.js`. Check the Argus key with `npm run tracker -- whoami`
+([automation/tracker/](../tracker/README.md)); Jira email/token are no longer needed.
 
 ## Usage
 ```js

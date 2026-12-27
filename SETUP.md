@@ -16,12 +16,13 @@ cd breadfast-qa && npm run setup
 credentials file and asks which squad you're in (Enter skips). A squad with no team file gets one.
 
 Then **open the `breadfast-qa` folder in Claude Code**. The first time, Claude runs the one-time
-**`/qa-setup`** workflow by itself: it asks, in one batch, for whatever is still missing (credentials,
-Jira and Figma sign-in, your squad's Jira and BrowserStack values, the Java framework, team onboarding).
+**`/qa-setup`** workflow by itself: it asks, in one batch, for whatever is still missing (credentials
+including your Argus API key, Figma sign-in, your squad's Argus and BrowserStack values, the Java framework,
+team onboarding).
 
 **You can skip any question. Nothing blocks the setup or a story.** A skipped item is asked for again
 right before the step that needs it, and only that step waits: no BrowserStack token means the import
-waits while analysis and test design carry on; no Jira token means bugs are written locally and filed
+waits while analysis and test design carry on; no Argus API key means bugs are written locally and filed
 later; no Java framework means manual execution runs and automation waits.
 
 The rest of this guide is reference: what each piece is, where values come from, and troubleshooting.
@@ -138,8 +139,7 @@ Then fill in **your own** values:
 | Field | Where to get it |
 |---|---|
 | `team` | **your QA team's id** — the name of a file in [`teams/`](teams/) (`card-core`, `payment`, …). See [§4.1](#41-choose-your-qa-team) |
-| `jiraEmail` | your `@breadfast.com` address |
-| `jiraApiToken` | [id.atlassian.com → Security → API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) → *Create* |
+| `argusApiKey` | your personal Argus API key: [argus.breadfast.app](https://argus.breadfast.app) → *Account settings* → *API keys* (`/account/api-keys`). Shown once; it carries your own permissions. Check it with `npm run tracker -- whoami`. Argus is the tracker since 27 Dec 2026; Jira is retired and no Jira email or token is needed |
 | `browserstackEmail` / `browserstackPassword` | your BrowserStack login (team vault) |
 | `browserstackUsername` / `browserstackAccessKey` | BrowserStack → Account → Settings → *Authentication & Security* (the App Automate hub key) |
 | `bsTmUsername` / `bsTmApiToken` | BrowserStack → Profile → **API tokens**: the *Test Management* token, **not** the App Automate key. Needed for the BrowserStack import; `bsTmUsername` falls back to `browserstackUsername` |
@@ -154,27 +154,29 @@ Environment variables take precedence over the file, so CI and shared machines c
 it entirely:
 
 ```bash
-export JIRA_EMAIL="you@breadfast.com" JIRA_API_TOKEN="…"
+export ARGUS_API_KEY="…"
 ```
 ```powershell
-$env:JIRA_EMAIL="you@breadfast.com"; $env:JIRA_API_TOKEN="…"
+$env:ARGUS_API_KEY="…"
 ```
 
 > **Never commit a real token.** If one is ever exposed, **revoke it at the source
-> first** (Atlassian / BrowserStack / Figma), then remove it from the repo. Deleting the
+> first** (Argus / BrowserStack / Figma), then remove it from the repo. Deleting the
 > file is not enough, because git history keeps it.
 
 ### 4.1 Choose your QA team
 
 The process is the same for every team. What differs is a handful of values, and they live in one
-file per team under [`teams/`](teams/): the Jira project, the bug issue type, the squad and
-components on bugs, and the BrowserStack project and suite folder.
+file per team under [`teams/`](teams/): the Argus project(s) (the `tracker` block), the component
+labels on bugs, and the BrowserStack project and suite folder. (Argus since 27 Dec 2026; the `jira` block
+is legacy and only lets Jira-era `B10-<n>` folders resolve.)
 
 1. Set your team once, in `credentials.local.js` (`team: 'payment'`) or as `QA_TEAM=payment`.
 2. Run `npm run doctor`. The **QA team** line shows your team, or lists every value still `TODO`.
 3. If your team has **no file yet** (any squad), run
-   `node qa-workflow/bin/qa-cli.js team-init <your-team> --name "<Squad>" --surfaces web,mobile,backend` — the
-   org-wide Jira values are pre-filled — then fill any `TODO` (the template explains each value) and commit it.
+   `node qa-workflow/bin/qa-cli.js team-init <your-team> --name "<Squad>" --surfaces web,mobile,backend
+   --tracker-projects <KEY>` (your Argus values: [teams/README.md](teams/README.md) describes the `tracker` block
+   and its flags), then fill any `TODO` (the template explains each value) and commit it.
 4. If your team's file **still has `TODO`s**, that's fine for a first run. At the start of your first
    story Claude asks for the missing values and writes them into the file. Commit it afterwards.
 
@@ -183,8 +185,9 @@ write to BrowserStack stop and say what to set. Details: [teams/README.md](teams
 
 ### 4.2 Your team's knowledge — onboard once, then only your knowledge loads
 
-Every team shares one QA process and the org standards (BrowserStack, the Java framework, the B10 bug
-schema). **Product knowledge is per team**: each session reads only what its team's plan lists.
+Every team shares one QA process and the org standards (BrowserStack, the Java framework, the bug standard
+in [docs/ai/bug-reporting.md](docs/ai/bug-reporting.md): the Argus bug shape (D9, ratified 27 Dec 2026); the
+B10 bug schema is the Jira-era form). **Product knowledge is per team**: each session reads only what its team's plan lists.
 
 1. **`domains`** in `teams/<your-team>.json` — the product domains your stories need (ids from
    [`qa-workflow/registry/knowledge.json`](qa-workflow/registry/knowledge.json)), or `[]` if yours isn't there yet.
@@ -213,14 +216,21 @@ on first open:
 
 | Declared in | What | Your action |
 |---|---|---|
-| [`.mcp.json`](.mcp.json) | **Atlassian** (Jira: story, AC, comments, HLS), **Figma** (design metadata), **Playwright** (browser driving) | approve the project MCP servers when prompted, then run `/mcp` and **Authenticate** Atlassian and Figma (browser sign-in, per user) |
+| [`.mcp.json`](.mcp.json) | **Figma** (design metadata), **Playwright** (browser driving) | approve the project MCP servers when prompted, then run `/mcp` and **Authenticate** Figma (browser sign-in, per user) |
 | [`.claude/settings.json`](.claude/settings.json) | plugin **`humanizer`** (mandatory for bug and test-case wording) | trust the marketplace and install when prompted, or run `/plugin` |
 
 The **`breadfast-workflow`** plugin is **not** needed for QA. No `/qa-*` workflow uses it, and it lives in a
 private repo most of the test team can't access. Skip it if Claude Code or an older setup note mentions it.
 
-If you already have Atlassian or Figma connected as a **claude.ai connector**, you can
-skip that server here; both routes give the same tools.
+If you already have Figma connected as a **claude.ai connector**, you can skip that server here; both
+routes give the same tools.
+
+**The tracker is Argus (since 27 Dec 2026), reached with your API key, not an MCP server.** Stories are read
+with `npm run tracker -- snapshot <KEY>`, and Jira-era keys with `npm run tracker -- history <KEY>`
+([automation/tracker/](automation/tracker/README.md)). Jira and Confluence are retired: the Atlassian server is
+gone from `.mcp.json`, and a project hook blocks every Atlassian tool and any network call to `atlassian.net`,
+so a claude.ai Atlassian connector is blocked here too. Specs live in Argus docs or Google Docs; a Google Doc is
+read with the Google Drive connector.
 
 **Login OTPs** are read from the Google Chat `#testing-otp` space by the automation
 itself, using the credentials in the framework's `config_testing.properties` (§6). No
@@ -279,7 +289,8 @@ npm run hooks:install  # once per clone: blocks a commit that stages a credentia
 - **When Claude Code opens** in this repo, a start-up hook (`.claude/settings.json`) runs the doctor and tells
   Claude what is missing: your team, a credential still holding the template placeholder, an install.
 - **When you start a workflow** (`/qa-shift-left`, `/qa-validate`, `/qa-full`), Claude reruns it, checks the
-  Jira and Figma connections, and asks for everything missing in one batch before it touches the story.
+  Argus key (`npm run tracker -- whoami`) and the Figma connection, and asks for everything missing in one
+  batch before it touches the story.
   For tokens and passwords it names the exact key and asks you to paste the value into
   `automation/config/credentials.local.js` yourself, so secrets never sit in the chat history.
 
@@ -289,12 +300,12 @@ project's start-up hook does not run (the workflows still run the check themselv
 `npm test` is portable (Node's own glob; works in PowerShell, cmd, bash and zsh).
 Narrower slices: `npm run test:machinery` · `npm run test:visual`.
 
-Story folders (`B10-*/`) are **not** in the clone: each engineer's runs stay on their own
-machine. To see the ledger tooling work, create a scratch story and inspect it:
+Story folders (`BS-*/`, `MA-*/`, …; Jira-era `B10-*/`) are **not** in the clone: each engineer's runs stay on
+their own machine. To see the ledger tooling work, create a scratch story and inspect it:
 
 ```bash
-node qa-workflow/bin/qa-cli.js init B10-00000 B10-00000
-node qa-workflow/bin/qa-cli.js status B10-00000      # then delete the B10-00000 folder
+node qa-workflow/bin/qa-cli.js init BS-00000 BS-00000
+node qa-workflow/bin/qa-cli.js status BS-00000      # then delete the BS-00000 folder
 ```
 
 ---
@@ -306,12 +317,14 @@ Open the **repo root** as the folder in Claude Code. The `/qa-*` entrypoints liv
 
 | Your situation | Command |
 |---|---|
-| Story groomed, **not built yet** | `/qa-shift-left B10-XXXXX` |
-| Built, and a baseline **exists** | `/qa-validate B10-XXXXX` |
-| Built, **no baseline** | `/qa-full B10-XXXXX` |
+| Story groomed, **not built yet** | `/qa-shift-left BS-31` |
+| Built, and a baseline **exists** | `/qa-validate BS-31` |
+| Built, **no baseline** | `/qa-full BS-31` |
 
-Each writes to `<repo-root>/B10-XXXXX/` (gitignored). Every story also gets a branch in
-**both** repos, `<year>/sprintQ<n>.<n>/<ticket>-<slug>` ([CLAUDE.md](CLAUDE.md) §5).
+Pass the story's **Argus key** (e.g. `BS-31`; Argus since 27 Dec 2026). Each writes to `<repo-root>/BS-31/`
+(gitignored). A Jira-era story keeps its `B10-<n>/` folder; its old key is read with
+`npm run tracker -- history <KEY>`. Every story also gets a branch in **both** repos,
+`<year>/sprintQ<n>.<n>/<ticket>-<slug>` with the key in lowercase (e.g. `…/bs-31-<slug>`) ([CLAUDE.md](CLAUDE.md) §5).
 Full workflow semantics: [ONBOARDING.md](ONBOARDING.md), the engineering handbook.
 
 ---
@@ -331,10 +344,11 @@ All are **optional**; each has a working cross-platform default.
 | `BF_CARD_PROPERTIES_PATH` · `BF_CARD_PUBKEY_PATH` | `<framework>/resources/environments/…` | card-service properties / public key |
 | `BS_PROPERTIES_PATH` | `<framework>/…/browserStackConfigs.properties` | BrowserStack properties |
 | `FIGMA_AUTH_PATH` | `<workspace>/auth/figma-auth.json` | saved Figma browser session |
+| `QA_JIRA_ARCHIVE` | `<repo>/JIRA-ARCHIVE-20261227/` | local, gitignored archive of the retired Jira, read only by `npm run tracker -- history` |
 
 ### Credentials (prefer `credentials.local.js`)
 
-`JIRA_EMAIL` · `JIRA_API_TOKEN` · `JIRA_BASE_URL` · `BROWSERSTACK_EMAIL` ·
+`ARGUS_API_KEY` · `BROWSERSTACK_EMAIL` ·
 `BROWSERSTACK_PASSWORD` · `BROWSERSTACK_USERNAME` · `BROWSERSTACK_ACCESS_KEY` ·
 `BS_TM_USERNAME` · `BS_TM_API_TOKEN` · `FIGMA_API_TOKEN` · `CARD_PANEL_ADMIN_PASSWORD` ·
 `CARD_DB_HOST` · `CARD_DB_USER` · `CARD_DB_PASSWORD` · `CARD_DB_SSH_HOST` ·
@@ -361,7 +375,7 @@ breadfast-qa/                    COMMITTED — the QA process
 ├── scripts/doctor.mjs           environment checker
 ├── teams/<team>.json            team values · teams/<team>/ = onboarding output (context.md, repos.json)
 ├── qa-workflow/domains/<d>/     product knowledge per domain (loaded only for teams that list it)
-└── B10-*/                       LOCAL ONLY — your story runs (gitignored)
+└── BS-*/ … B10-*/               LOCAL ONLY — your story runs, named by Argus key (Jira-era: B10) (gitignored)
 
 projects/                        the Java framework (its own repo)
 └── resources/environments/      LOCAL ONLY — config files from the team (gitignored)
@@ -433,11 +447,17 @@ Management API token**, or you hit **API v1**. Only `…/api/v2` exists; v1 retu
 misleading 401 with an SSO redirect. See
 [docs/ai/browserstack-process.md](docs/ai/browserstack-process.md) §10.6.
 
-### Jira 401/404
+### Argus key not accepted / Argus 404
 
-Confirm the token is current and the base URL is `https://breadfast.atlassian.net`.
-Treat a 404 as *probably a wrong path or API version* before concluding the resource is
-missing.
+Run `npm run tracker -- whoami`. It fails unless Argus reports the key as authenticated: `GET /me` answers
+`200` with `authenticated: false` for a bad key, so a 200 alone proves nothing. If it fails, create a new key at
+`argus.breadfast.app/account/api-keys` (shown once) and set `argusApiKey` / `ARGUS_API_KEY`. Scripts use the API
+host `https://argus-api.breadfast.app`; the web app sits behind Google sign-in and is not for scripts.
+Treat a 404 as *probably a wrong path or key* before concluding the resource is missing
+([automation/argus/README.md](automation/argus/README.md) has the API facts).
+
+Jira is retired (27 Dec 2026): there is no Jira login to fix. A Jira-era key is read with
+`npm run tracker -- history <KEY>`.
 
 ### Something is missing and I'm not sure what to ask for
 

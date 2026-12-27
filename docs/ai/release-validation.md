@@ -7,13 +7,13 @@
 ## 1. Quality Gates (a story is not complete until ALL pass)
 
 ✓ Acceptance Criteria covered — **each AC verified on its real surface; persistence/traceability ACs (recorded/logged/traceable/persisted) confirmed on the destination (audit log/report/DB), NOT inferred from a 200 response.** Any AC not actually verified is marked ⚠️/⛔, never ✅. (See [testing-process.md](testing-process.md) §1.)
-✓ HLS created (and added to Jira as a separate checklist section)
+✓ HLS created (and posted to the Argus story as its own checklist, `HLS || <Story Name>`, with `npm run post-hls` and read back — Argus since 27 Dec 2026)
 ✓ Test cases created (project/BrowserStack standards)
 ✓ BrowserStack CSV import ready (destination confirmed with user) **and import verified (folder count matches)**
 ✓ Exploratory testing completed
 ✓ Regression areas identified ([regression-strategy.md](regression-strategy.md))
 ✓ Automation completed (or explicitly deferred with reason) — **1:1 mirror of the BrowserStack cases; per-test-case status reported** ([testing-process.md](testing-process.md) §3.8)
-✓ Defects reported in Jira — **one defect per bug; evidence (screenshot/video) attached** ([bug-reporting.md](bug-reporting.md))
+✓ Defects reported in Argus (since 27 Dec 2026; filed with `npm run file-bug`) — **one defect per bug; evidence (screenshot/video) attached** ([bug-reporting.md](bug-reporting.md))
 ✓ HTML report generated
 ✓ Documentation updated (reusable knowledge only; governance below)
 
@@ -136,10 +136,10 @@ All generated artifacts — reports, screenshots, test cases, automation outputs
 
 **Create this structure at the START of the QA process if it doesn't already exist:**
 ```
-D:\BreadfastQA\<JIRA_TICKET_ID>\
-├── requirements-analysis/   AC, comments, subtasks, clarifications & rulings
+D:\BreadfastQA\<TICKET_ID>\          the story's tracker key: Argus `BS-<n>\` for a new story; a Jira-era story keeps `B10-<n>\`
+├── requirements-analysis/   story-snapshot.json (`npm run tracker -- snapshot`), AC, comments, subtasks, clarifications & rulings
 ├── figma-analysis/          design frames + design-vs-implementation comparison
-├── hls/                     High-Level Scenarios (mirror of the Jira checklist)
+├── hls/                     High-Level Scenarios (mirror of the Argus HLS checklist; Jira-era stories: of the Jira checklist)
 ├── browserstack/            CSV import evidence (project/folder, screenshots)
 ├── testcases/               testcases.csv (BrowserStack-compatible) + coverage-notes.md (AC→case map)
 │                            + review.md (the review-gate record) + testcases.approved.csv (the
@@ -148,15 +148,15 @@ D:\BreadfastQA\<JIRA_TICKET_ID>\
 ├── automation/              STORY-SPECIFIC ONLY — framework-reference.md (reuse map) + README (run commands + traceability table) + generators. Generated Java code lives INSIDE the Java framework (automation-generation.md §8); legacy Playwright stories additionally keep tests/ (specs + playwright.config.js).
 ├── execution-reports/       test_report_<STORY_ID>.html
 ├── screenshots/             live UI screenshots
-├── defects/                 defects.md (findings + Jira links)
+├── defects/                 defects.md (findings + Argus bug keys; Jira-era stories keep their B10 links)
 └── evidence/                playwright-report (per-test screenshots/traces) + evidence.md
 ```
 
 Rules:
-- Every Jira story gets its own folder; all of its outputs go under it.
+- Every story gets its own folder, named by its tracker key (Argus since 27 Dec 2026: `BS-<n>/`; Jira-era folders keep `B10-<n>/` and are not renamed); all of its outputs go under it.
 - **Future updates, retesting, automation changes, and bug investigations reuse the SAME story folder** (do not create a second folder for the same ticket).
-- **Generated automation lives inside the Java framework** (default `D:\projects`, path configurable — [automation-generation.md](automation/automation-generation.md)): story test class `B10_<id>_<Feature>Tests`, new page objects/helpers, story suite XML. The story folder never holds Java copies — its `automation/` carries the traceability README + framework-reference.md + generators, and the run command (`mvn test -DsuiteXmlFile=b10-<id>-tests.xml`).
+- **Generated automation lives inside the Java framework** (default `D:\projects`, path configurable — [automation-generation.md](automation/automation-generation.md)): story test class named from the story key (D1: `BS_<n>_<Feature>Tests` for Argus `BS-<n>`; Jira-era stories keep `B10_<id>_<Feature>Tests`), new page objects/helpers, story suite XML. The story folder never holds Java copies — its `automation/` carries the traceability README + framework-reference.md + generators, and the run command (`mvn test -DsuiteXmlFile=bs-<n>-tests.xml`; Jira-era `b10-<id>-tests.xml`).
 - **Legacy Playwright stories:** shared JS code (page objects, helpers, config) is NOT duplicated per story — it lives once at `D:\BreadfastQA\automation\` (`pages/ helpers/ config/`), reused across stories; a story's `automation/` keeps only story-specific files (`playwright.config.js`, its `tests/` specs) and reuses the shared classes (specs `require('../../../automation/pages/…')`).
 - **Runnable Playwright workspace (legacy):** the **repo itself** is the workspace — repo-root [`package.json`](../../package.json) + `node_modules` supply `@playwright/test`, `mysql2`, `ssh2`, `pdf-parse`. Playwright takes its config from `--config`, so run either the imported legacy suite (`npx playwright test --config=automation/legacy/playwright.config.js`) or a story suite (`npx playwright test --config=B10-<key>/automation/playwright.config.js`). **Nothing outside the repo is needed** — the former external framework `D:\Playwright\b55168_pom` was imported into [`automation/legacy/`](../../automation/legacy/) on 2026-08-10 because it was never a git repository and so was never pushed to anyone.
 - Reports must contain links/references to the stored evidence (§2.1).
-- Keep a root `README.md` in the story folder indexing the subfolders, the result, and Jira/artifact links.
+- Keep a root `README.md` in the story folder indexing the subfolders, the result, and tracker (Argus; Jira-era: B10) / artifact links.

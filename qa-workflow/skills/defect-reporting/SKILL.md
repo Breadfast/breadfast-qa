@@ -1,6 +1,6 @@
 ---
 name: defect-reporting
-description: Defect Reporting (QA_PROCESS Phase 6). File Jira bugs — functional and visual Design bugs — with evidence, severity, and priority. Inline (files to Jira).
+description: Defect Reporting (QA_PROCESS Phase 6). File bugs in Argus (the tracker since 27 Dec 2026) — functional and visual Design bugs — with evidence, severity, and priority. Inline (files to Argus through npm run file-bug).
 metadata:
   type: task
   version: 1.1
@@ -19,7 +19,8 @@ metadata:
 # defect-reporting (task skill)
 
 > **STOP. Before filing anything, open [`docs/ai/bug-reporting.md`](../../../docs/ai/bug-reporting.md) and
-> read §1.1 (the Defect Grounding Gate) and §4 (the B10 bug structure). Citing that document is not reading
+> read §1.1 (the Defect Grounding Gate) and §4 (the bug structure — the Argus shape since 27 Dec 2026,
+> ratified the same day (D9); the Jira-era B10 structure is kept there as history). Citing that document is not reading
 > it.** **v1.1 (2026-07-28)** exists because **five bugs were once filed without doing either — and
 > all five were rejected** (lesson `card/L-05`). The filer had named the document in the defect log and never opened it, so the
 > bugs carried a wrong title shape, an empty Steps/Actual/Expected set, the whole report dumped in
@@ -52,7 +53,7 @@ The two checks that killed all five of those bugs:
   something is absent. One of those bugs was a plain factual error from dumping a scrollable grid once.
 
 Everything that fails the gate becomes a **report-only observation** in `defects/defects.md` — the value is
-kept and Jira stays clean.
+kept and the tracker stays clean.
 
 ## Step 2 · Capture the evidence BEFORE building the ticket
 
@@ -76,8 +77,9 @@ element**; `compose_side_by_side.js` labels them into one image.
 
 **Collect the mark results and fail the capture when one did not land** — a selector that matches
 nothing returns quietly, and once that put out a screenshot (lesson `card/L-10`) with no mark on the only thing it
-was about. Never let an overlay cover the evidence, and remember Jira does not replace an attachment:
-delete the superseded files.
+was about. Never let an overlay cover the evidence, and never leave superseded evidence on the bug: a
+corrected still keeps its name and goes up with `npm run argus-attach -- <KEY> <file> --replace` (a same name
+with a different size is otherwise refused). (Jira era: a re-upload sat beside the old one and had to be deleted.)
 
 Standard: [`docs/ai/bug-reporting.md`](../../../docs/ai/bug-reporting.md) §4.0b.
 
@@ -100,22 +102,27 @@ Standard + worked example: [`docs/ai/bug-reporting.md`](../../../docs/ai/bug-rep
 
 ## Step 3 · File it with the script — never by hand
 
+Since 27 Dec 2026 bugs go to **Argus**; `automation/file_jira_bug.js` refuses (exit 3).
+
 ```
-node automation/file_jira_bug.js --spec <bug.json> --dry   # validate + preview, writes nothing
-node automation/file_jira_bug.js --spec <bug.json>         # create + attach + verify
-node automation/file_jira_bug.js --verify <ISSUE-KEY>      # audit any bug against the standard
+npm run file-bug -- --spec <bug.json> --dry     # validate + preview, writes nothing
+npm run file-bug -- --spec <bug.json>           # create + attach + verify
+npm run file-bug -- --verify <ISSUE-KEY>        # audit any bug against the standard
 ```
 
-[`automation/file_jira_bug.js`](../../../automation/file_jira_bug.js) encodes §4 completely: the
-`[System Testing][<combo>]` title, the three template fields (**Steps** `customfield_10042`, **Actual
-Result** `10043`, **Expected Result** `10044`), every required field (Severity `10076`, Testing Phase
-`10078`, Bug type `10079`, Environment `10348`, Platform `10467`, Squad `10183`, Components, Priority,
-Labels), **`description` left EMPTY**, `parent` = the story key (`Bug` is a **sub-task**), attachment upload
-with the correct per-file `Content-Type`, and a **post-create re-read that prints what actually landed**.
+`npm run file-bug` (`automation/argus/file_bug.js`; spec format in its header) encodes §4 completely — the
+**Argus bug shape (D9, ratified 27 Dec 2026)**: the `[System Testing][<combo>]` title (live bugs
+`[Live][<area>][<platform>]`), the report built into the markdown **description** as the `**Steps :**` /
+`**Actual Result :**` / `**Expected Result :**` sections (Argus has no separate fields for them), every
+required field resolved by name in the target project (Bug type `System Bug` / `Live Bug`, Bug Category,
+Severity, Testing Phase, Platform, Priority, Components as Argus labels from the team profile), `parent` = the
+story key **in the story's project** (a story bug is a **subtask**; a live bug is standalone in the team's
+project and joins its live-bugs PRD), the write allowlist (D11), attachment upload with a byte-for-byte
+read-back, and a **post-create re-read that compares every intended value**.
 
 It **refuses to write** when a spec has no attachments, carries an AC number in any field, restates Severity
-in text, populates `description`, uses a generic attachment filename, or puts an **Environment block on a web
-bug**. It also **assembles the Steps block for you** from `builds` / `language` / `precondition` / `stepList`,
+in text, passes its own `description`, uses a generic attachment filename, or puts an **Environment block on a
+web bug**. It also **assembles the report for you** from `builds` / `language` / `precondition` / `stepList`,
 so the Environment shape cannot be got wrong:
 
 - **Environment = version + build number only** (mobile). No device, locale, account or BrowserStack session.
@@ -123,25 +130,32 @@ so the Environment shape cannot be got wrong:
 - `Language : Arabic` only when the bug is **locale-specific**.
 - **`Precondition:` is omitted unless genuinely mandatory** to reproduce.
 
+Environment (KSA/Egypt), Huawei platforms, Squad and the `ai-created` / `qa-found` labels have **no Argus
+home** (part of D9) — do not invent a substitute.
+
 And it **warns when Actual/Expected read as machine-written** — methodology notes, hedging (*“plausibly”*,
 *“arguably”*), essay connectives (*“furthermore”*, *“in other words”*), *“Note for triage:”* paragraphs, or
 first person. Those fields are a senior QA engineer's note: state the fact, give the number or exact string,
 cite the authority, stop.
 
+Evidence added after the bug exists: `npm run argus-attach -- <ISSUE-KEY> <files…> --dry`, then without
+`--dry` (it reads the list back and compares bytes). A bug under the wrong story:
+`npm run tracker -- set-parent <BUG-KEY> <STORY-KEY>`.
+
 ### Correcting a bug that is already filed
 Never refile — it loses the key, the comments and the attachments:
 
 ```
-node automation/file_jira_bug.js --spec <bug.json> --update <ISSUE-KEY> [--attach]
+npm run file-bug -- --spec <bug.json> --update <ISSUE-KEY> [--attach]
 ```
 
-The spec is validated exactly as a create is; summary + the three template fields are rewritten, any
-listed attachment not already present is added, and the issue is re-read to show what landed.
+The spec is validated exactly as a create is; the report is rewritten, any listed attachment not already
+present is added (`--attach`), and the bug is re-read to show what landed.
 
 ## Step 4 · Read the verify output before telling anyone the bug is filed
 
 **HTTP 201 is not proof of a well-formed bug.** The script prints a ✓/✗ line per required element plus the
-attachment list. If any line is ✗, fix it *before* the bug appears in a summary, a Jira comment or a report.
+attachment list. If any line is ✗, fix it *before* the bug appears in a summary, a tracker comment or a report.
 Never report a bug as filed on the strength of the create call alone — that is how five malformed bugs got
 announced as done.
 
@@ -151,11 +165,14 @@ announced as done.
 links, **and the report-only observations with the reason each was not filed**.
 
 ## Guardrails
-- Filing Jira bugs is an **outward action** — file per the story process; never fabricate, never duplicate an
+- Filing bugs in Argus is an **outward action** — file per the story process; never fabricate, never duplicate an
   existing bug. Group a recurring issue (one shared component/token) into a single bug.
 - **One defect = one bug.** Never bundle.
-- Severity/Priority live in the **Jira fields only** — never restated in any text field.
-- If a filed bug is later shown to be invalid, **retract it explicitly**: comment the reason on the ticket,
+- Severity/Priority live in the **Argus fields only** — never restated in any text field.
+- Every tracker write stays inside the team's allowlist (`tracker.projects` + `tracker.storyProjects`, D11)
+  unless the operator names another project explicitly.
+- If a filed bug is later shown to be invalid, **retract it explicitly**: comment the reason on the ticket
+  (`npm run tracker -- comment <ISSUE-KEY> --file <body.md>`, `--dry` first),
   correct `defects.md` and the QA summary, and correct every report that cited it. Never leave a rejected bug
   standing as if it were valid.
 

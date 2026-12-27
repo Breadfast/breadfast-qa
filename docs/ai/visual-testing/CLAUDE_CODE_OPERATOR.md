@@ -18,8 +18,8 @@ The deliverable is **not** a score. It is: **confirmed visual deviations → gro
 
 | Input | Source | Purpose |
 |---|---|---|
-| **Story scope** | Jira — description, **AC, and comments** | Defines what is in-scope and what "expected" means. Comments can override AC. |
-| **Figma design (Expected)** | Figma REST API — **per-story file key** from the Jira ticket's Figma URL (`/design/<fileKey>/…?node-id=<id>`), via `FigmaExporter.fileKeyFromUrl(storyUrl)` → `exportNodes` at `scale=2` | The Expected side. Real pixels, on disk. |
+| **Story scope** | Argus (since 27 Dec 2026) — description, **AC, and comments**, read from the story snapshot (`npm run tracker -- snapshot <KEY>`); a Jira-era story's history through `npm run tracker -- history <KEY>` | Defines what is in-scope and what "expected" means. Comments can override AC. |
+| **Figma design (Expected)** | Figma REST API — **per-story file key** from the story's Figma URL (in Argus since 27 Dec 2026) (`/design/<fileKey>/…?node-id=<id>`), via `FigmaExporter.fileKeyFromUrl(storyUrl)` → `exportNodes` at `scale=2` | The Expected side. Real pixels, on disk. |
 | **Application screens (Actual)** | Playwright (web) / BrowserStack + Appium (mobile) screenshots | The Actual side. |
 
 > **Never reuse another story's Figma file key.** The file key is per-story; only the API token is shared. Always take the Figma link from **this** story's ticket.
@@ -195,16 +195,16 @@ Expected (Figma)                 Actual (Annotated)
 - Optionally highlight the corresponding Expected area too.
 - Beneath the pair: **Expected** and **Actual** captions.
 
-Tooling: `automation/helpers/VisualComparisonHelper.js` produces the side-by-side and now supports **red annotation overlays** driven by a finding's bounding box (`compareScreenWithFindings` / `writeAnnotatedEvidence`). It stays dependency-free (self-contained HTML + SVG overlay); a PNG for Jira can be rasterized from the HTML via the existing Playwright `page`. See that file's header and §10.
+Tooling: `automation/helpers/VisualComparisonHelper.js` produces the side-by-side and now supports **red annotation overlays** driven by a finding's bounding box (`compareScreenWithFindings` / `writeAnnotatedEvidence`). It stays dependency-free (self-contained HTML + SVG overlay); a PNG for the bug (Argus since 27 Dec 2026) can be rasterized from the HTML via the existing Playwright `page`. See that file's header and §10.
 
 ---
 
 ## 10. Raise the Design Bug
 
-For each confirmed deviation (grouped where they share a root cause), file a **Design Bug** in Jira following [`../bug-reporting.md`](../bug-reporting.md):
-- Title, severity, and the finding record (§7) as the description.
-- Attach the annotated side-by-side evidence (§9).
-- Link the bug to the story.
+For each confirmed deviation (grouped where they share a root cause), file a **Design Bug** in Argus (since 27 Dec 2026) following [`../bug-reporting.md`](../bug-reporting.md) — the Argus bug shape there (D9, ratified 27 Dec 2026) — with `npm run file-bug -- --spec <bug.json> --dry`, then live:
+- Title, severity, and the Steps / Actual Result / Expected Result report that `file-bug` builds into the description (D9). The §7 finding record (measurements, method) stays in `visual-findings.md`: methodology never goes in the ticket (CLAUDE.md §8.1, bug-reporting.md §4.0a).
+- Attach the annotated side-by-side evidence (§9) — `npm run argus-attach -- <KEY> <files…> --dry`, then live; it reads every file back.
+- Link the bug to the story: a story bug is a subtask with `parent` = the story (`npm run tracker -- set-parent <BUG-KEY> <STORY-KEY>` when it is not set at creation).
 
 The set of Design Bugs **is** the Phase 5 deliverable for the operator path — it feeds the full story testing process.
 
@@ -220,7 +220,7 @@ The set of Design Bugs **is** the Phase 5 deliverable for the operator path — 
 - Canonical methodology & exit gate: [`../QA_PROCESS.md`](../QA_PROCESS.md) Phase 5.
 - Platform pyramid engine operation (legacy): [`OPERATIONS_MANUAL.md`](OPERATIONS_MANUAL.md).
 - Figma fetch + visual-comparison method & fallbacks: [`../testing-process.md`](../testing-process.md) §4.
-- Bug severity/priority + Jira template: [`../bug-reporting.md`](../bug-reporting.md).
+- Bug severity/priority + the Argus bug shape (D9, ratified 27 Dec 2026): [`../bug-reporting.md`](../bug-reporting.md).
 - Screen Registry authoring: [`../screens/`](../screens/).
 - Evidence helper: `automation/helpers/VisualComparisonHelper.js` · Figma export: `automation/helpers/FigmaExporter.js`.
 

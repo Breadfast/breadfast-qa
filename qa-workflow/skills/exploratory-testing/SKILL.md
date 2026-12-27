@@ -83,7 +83,7 @@ you do conclude a reduction, record it there rather than asserting it in a note.
    with `qa-cli.js coverage-change add … --source exploratory`, naming in `--scope-checked` the states
    and routes you actually inspected.** An observation with no test-design implication is a note, not a
    finding — and **an observation is never a defect here**: nothing has been delivered to be wrong.
-   Anything that looks like a pre-existing bug goes to the operator as an observation, not to Jira.
+   Anything that looks like a pre-existing bug goes to the operator as an observation, not to the tracker (Argus).
 
 ---
 

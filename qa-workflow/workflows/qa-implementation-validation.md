@@ -42,16 +42,24 @@ A `401`/`404` from a destination is as likely to be our wrong URL/version/path a
 diagnose before escalating.
 
 ## Step 0 · Reconcile (reuse the shift-left baseline) ⟵ the whole point
-1. Fetch **current** source signals: Jira issue (Atlassian MCP) + Figma `lastModified`/`version`
-   (Figma REST, `depth=1` — metadata only). Do **not** re-capture frames yet.
+1. Fetch **current** source signals: the story snapshot (Argus since 27 Dec 2026 —
+   `npm run tracker -- snapshot <KEY> --out "<storyDir>/requirements-analysis/story-snapshot.json"`) + Figma
+   `lastModified`/`version` (Figma REST, `depth=1` — metadata only). Do **not** re-capture frames yet.
+   - **A Jira-era story** (`B10-<n>` folder, still fingerprinted from Jira) is pointed at its Argus item first —
+     `npm run tracker -- history <B10-KEY>` names it, then
+     `node qa-workflow/bin/qa-cli.js tracker-link "<storyDir>" --argus <KEY> --imported-from <B10-KEY>` — and moved
+     to the tracker **once**, after checking Argus against the archive:
+     `node qa-workflow/bin/qa-cli.js rebaseline "<storyDir>" --by "<operator>" --reason "<why>"`. Only artifacts
+     current against the last Jira fingerprint move; stale ones stay stale.
    - **If the metadata call `429`s** (Starter-plan quota): the Figma signal is **unknown**, not "unchanged".
      Do **not** pass stored fingerprints as live ones — `reconcile` would report a false `reuse`. Either
      read `version` via the authenticated browser session, or treat `figma-analysis` as **candidate-stale**
      and re-capture per the `figma-analysis` skill (session channel is PRIMARY). Record which you did.
 2. Compute the plan:
    ```
-   echo '<current-jira-issue-json>' | node qa-workflow/bin/qa-cli.js reconcile "<storyDir>" \
-        --figma-file <key> --figma-nodes <ids> --figma-version <v> [--immaterial]
+   node qa-workflow/bin/qa-cli.js reconcile "<storyDir>" \
+        --figma-file <key> --figma-nodes <ids> --figma-version <v> [--immaterial] \
+        < "<storyDir>/requirements-analysis/story-snapshot.json"      # the story snapshot on stdin
    ```
    → `{ reuse, stale, modified, conflicts, reasons }`. The default set is the **eight-key** shift-left
    baseline — `requirements · figma-analysis · clarifications · impact · hls · testcases ·
@@ -105,7 +113,12 @@ diagnose before escalating.
    - **Record the manual pass as its own BrowserStack run** (operator instruction, standing since
      2026-11-26): write `execution-reports/manual-run.json` from `manual-results/` (real per-case status — passed /
      failed with its bug key / skipped for deferred cases — never a blanket "passed") and run
-     `node automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json`. It is a
+     `node automation/browserstack/create_manual_run.js --results <story>/execution-reports/manual-run.json`.
+     Bug keys go in each case's `issues`: Jira-era runs keep their `B10-<n>` keys; **leave Argus keys out of `issues`
+     until A8 is checked** and name them in the case `description` instead.
+     <!-- TODO(argus): A8 — whether BrowserStack Test Management accepts a non-Jira key in `issues` is unverified;
+          create_manual_run.js also puts the story key (SPEC.story) in `issues`. -->
+     It is a
      separate run from the automated one, and it exits 1 unless every page reads back with every case attached and
      its status matching. A later story once skipped this until the operator asked: the step existed only in a story folder.
 6. **`automation-gen`** → `automation` — plan gate (written reuse ladder) → reuse framework assets;
@@ -115,7 +128,9 @@ diagnose before escalating.
    — run the suite, capture screenshots + structured dumps, and **append** to the manual results so the
    recorded `execution` artifact carries both passes.
 8. **`visual-testing`** → `visual-findings` — per screen: pair Expected↔Actual, apply dynamic-vs-defect rules, annotated Design-Bug evidence (per `CLAUDE_CODE_OPERATOR.md`).
-9. **`defect-reporting`** (inline) → `defects` — file functional + Design bugs with evidence.
+9. **`defect-reporting`** (inline) → `defects` — file functional + Design bugs with evidence, in Argus (since
+   27 Dec 2026) with `npm run file-bug` — `--dry` first; shape and gates in `docs/ai/bug-reporting.md` (Argus bug
+   shape, D9, ratified 27 Dec 2026).
 10. **QA Summary** → `qa-summary` — consolidate functional + visual results, coverage, risks, recommendation.
    State the **test-case reconciliation** explicitly: cases added/updated/removed and why, or "no deltas".
 
