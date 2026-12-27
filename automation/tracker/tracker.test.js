@@ -273,3 +273,69 @@ test('the committed key map holds no text and no people', () => {
   }
   assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /@/);
 });
+
+// ── gaps closed 27 Dec: PRD snapshots, recorded doc text, children with state, attachment removal ──────
+
+const { buildPrdSnapshot, buildSnapshot } = require('./snapshot');
+
+test('a story Argus imported as a PRD snapshots with kind prd, its stories as children and its Jira history', async () => {
+  const prd = { ref: { kind: 'prd', id: 7 }, prd: { title: 'Close and replace', status: 'in_progress', description: 'PRD text', updatedAt: '2026-12-27' },
+    stories: [{ key: 'BS-120', id: 120, title: 'S1', type: 'Story', state: 'Backlog' }], comments: [{ id: 5, actorName: 'X', body: 'c', createdAt: 'd' }], attachments: [], doc: null };
+  const dir = fixtureArchive();
+  const s = await createTracker({ argus: fakeArgus({ prd }), archiveDir: dir }).snapshot('PRD 7');
+  assert.equal(s.ref.kind, 'prd'); assert.equal(s.ref.key, 'PRD 7');
+  assert.deepEqual(s.children, [{ key: 'BS-120', id: 120, title: 'S1', type: 'Story', state: { name: 'Backlog', stateType: null } }]);
+  assert.equal(s.jira.key, 'B10-3', 'found through the mapping, never guessed');
+  assert.ok(s.history && s.history.status);
+  assert.equal(s.comments[0].body, 'c');
+  const same = await createTracker({ argus: fakeArgus({ prd }), archiveDir: dir }).snapshot('prd:7');
+  assert.equal(same.ref.key, 'PRD 7');
+});
+
+test('an external spec: only the link is hashed until its text is recorded; recorded text changes the hash', async () => {
+  const prd = { ref: { kind: 'prd', id: 77 }, prd: { title: 'P', status: 'in_progress' }, stories: [], comments: [], attachments: [], doc: { kind: 'external', url: 'https://docs.google.com/document/d/x' } };
+  const deps = { argus: fakeArgus({ prd }), history: createHistory({ archiveDir: fixtureArchive(), argus: fakeArgus() }) };
+  const bare = await buildSnapshot('BS-50', deps);
+  const link = bare.ac.sources.find((x) => x.kind === 'prdDocLink');
+  assert.ok(!link.text); assert.match(link.note, /--doc-text/);
+  const v1 = await buildSnapshot('BS-50', { ...deps, docText: { text: 'AC 1: shows X', readAt: '2026-12-27T10:00:00Z' } });
+  const v2 = await buildSnapshot('BS-50', { ...deps, docText: { text: 'AC 1: shows Y', readAt: '2026-12-27T11:00:00Z' } });
+  const l1 = v1.ac.sources.find((x) => x.kind === 'prdDocLink');
+  assert.equal(l1.text, 'AC 1: shows X'); assert.equal(l1.readWith, 'google-drive');
+  assert.notEqual(v1.hash, bare.hash); assert.notEqual(v1.hash, v2.hash);
+  const carried = await buildSnapshot('BS-50', { ...deps, docText: { text: 'AC 1: shows X', readAt: '2026-12-27T10:00:00Z', carriedOver: true } });
+  assert.match(carried.ac.sources.find((x) => x.kind === 'prdDocLink').note, /carried over/);
+});
+
+function fakeWithChildren() {
+  const atts = [{ id: 'a1', filename: 'actual-x.png', sizeBytes: 3 }, { id: 'a2', filename: 'dup.png' }, { id: 'a3', filename: 'dup.png' }];
+  const deleted = [];
+  const base = fakeArgus({ items: { 'BS-60': { id: 160, identifier: 'BS-60', title: 'Story', jira: null, subtasks: [{ id: 1, identifier: 'BS-61' }, { id: 2, identifier: 'BS-62' }, { id: 3, identifier: 'BS-63' }, { id: 4, identifier: 'BS-64', archived: true }] } } });
+  return { ...base, deleted,
+    async childrenWithState() { return [
+      { key: 'BS-61', id: 1, type: 'Bug', state: { name: 'Open', stateType: 'backlog' } },
+      { key: 'BS-62', id: 2, type: 'Bug', state: { name: 'Cancelled', stateType: 'backlog' } },
+      { key: 'BS-63', id: 3, type: 'Sub Task', state: { name: 'Done', stateType: 'completed' } },
+      { key: 'BS-64', id: 4, type: 'Bug', state: { name: 'Open', stateType: 'backlog' }, archived: true }]; },
+    async listAttachments() { return atts.filter((a) => !deleted.includes(a.id)); },
+    writes: { async deleteAttachment(id) { deleted.push(id); } } };
+}
+const PROFILE = { id: 'cards', tracker: { platform: 'argus', projects: ['BS'] } };
+
+test('children: type and column shown; --open drops completed and Cancelled, never archived ones', async () => {
+  const t = createTracker({ argus: fakeWithChildren(), history: {}, team: PROFILE });
+  assert.deepEqual((await t.children('BS-60')).children.map((c) => c.key), ['BS-61', 'BS-62', 'BS-63']);
+  assert.deepEqual((await t.children('BS-60', { open: true, type: 'bug' })).children.map((c) => c.key), ['BS-61']);
+});
+
+test('remove-attachment: exact name or id, refuses an ambiguous name, dry sends nothing, read back after', async () => {
+  const argus = fakeWithChildren();
+  const t = createTracker({ argus, history: {}, team: PROFILE });
+  await assert.rejects(t.removeAttachment('BS-60', 'nope.png'), (e) => e.code === 'NOT_FOUND');
+  await assert.rejects(t.removeAttachment('BS-60', 'dup.png'), (e) => e.code === 'CONFLICT' && /--id/.test(e.message));
+  const dry = await t.removeAttachment('BS-60', 'actual-x.png', { dry: true });
+  assert.equal(dry.dry, true); assert.deepEqual(argus.deleted, []);
+  const r = await t.removeAttachment('BS-60', null, { id: 'a3' });
+  assert.equal(r.ok, true); assert.deepEqual(argus.deleted, ['a3']);
+  await assert.rejects(createTracker({ argus, history: {}, team: { id: 'x', tracker: { projects: ['MA'] } } }).removeAttachment('BS-60', 'actual-x.png'), (e) => e.code === 'NOT_ALLOWED');
+});

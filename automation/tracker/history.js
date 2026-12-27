@@ -282,7 +282,15 @@ function createHistory(opts = {}) {
     return base;
   }
 
-  return { resolve, archiveDir };
+  /** The Jira key(s) a given Argus item ("BS-31", "PRD 233") was imported from, from the mapping only. */
+  function jiraKeysFor(argusRef) {
+    const L = load();
+    if (!L.available) return [];
+    const all = { ...(L.mapping.relatedKeys || {}), ...(L.mapping.keys || {}) };
+    return Object.entries(all).filter(([, m]) => m && m.argusKey === argusRef).map(([k]) => k).sort();
+  }
+
+  return { resolve, jiraKeysFor, archiveDir };
 }
 
 module.exports = { createHistory, toText };

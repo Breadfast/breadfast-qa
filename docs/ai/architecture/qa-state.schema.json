@@ -175,7 +175,8 @@
         },
         "key": {
           "type": "string",
-          "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]+$"
+          "pattern": "^(?:[A-Z][A-Z0-9]{0,9}-[0-9]+|PRD [0-9]+)$",
+          "description": "An Argus issue key, or \"PRD <n>\" for a Jira-era story imported as a PRD."
         },
         "id": {
           "type": [
@@ -201,6 +202,13 @@
             "null"
           ],
           "pattern": "^[A-Z][A-Z0-9]+-[0-9]+$"
+        },
+        "kind": {
+          "enum": [
+            "issue",
+            "prd"
+          ],
+          "description": "Whether the story is an Argus issue or a PRD; must agree with the key."
         }
       }
     },

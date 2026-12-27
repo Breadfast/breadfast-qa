@@ -11,7 +11,7 @@
  *   npm run file-bug -- --verify BS-1500                        audit an existing bug against the standard
  *   options: --allow-project <KEY> (D11 override) · --allow-duplicate
  *
- * THE ARGUS BUG SHAPE (decision D9: recommended, pending the operator's ratification)
+ * THE ARGUS BUG SHAPE (decision D9, ratified by the operator on 27 Dec 2026)
  *   Argus has no Steps / Actual / Expected fields, so the report lives in the markdown DESCRIPTION, in the
  *   shape the squad has used since 23 Dec 2026 (BS-414): "**Steps :**" with "1-" lines, "**Actual Result :**",
  *   "**Expected Result :**", each line ending in two spaces (a markdown hard break). A mobile bug opens with

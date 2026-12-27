@@ -35,7 +35,7 @@ test('a new Argus story: fingerprint from the snapshot, derive from the tracker,
   const fp = JSON.parse(ok(['fingerprint', dir, '--snapshot', writeSnap(dir, snapshot())]));
   assert.equal(fp.platform, 'argus');
   const st = state(dir);
-  assert.deepEqual(st.tracker, { platform: 'argus', key: 'BS-31', id: 2059, project: 'BS', url: 'https://argus.breadfast.app/breadfast/issue/BS-31', importedFrom: 'B10-63515' });
+  assert.deepEqual(st.tracker, { platform: 'argus', kind: 'issue', key: 'BS-31', id: 2059, project: 'BS', url: 'https://argus.breadfast.app/breadfast/issue/BS-31', importedFrom: 'B10-63515' });
   assert.equal(validateQaState(st).valid, true);
   assert.equal(recordReq(dir, 'tracker').derivedFrom.tracker, fp.hash);
   assert.deepEqual(reconcileWith(dir, snapshot()).reuse, ['requirements']);
@@ -124,4 +124,21 @@ test('one hash formula: the tracker snapshot hash is the qa-workflow fingerprint
   const s = snapshot();
   assert.equal(snapshotHash(s), fingerprintTracker(s).hash);
   assert.notEqual(fingerprintTracker(s).hash, fingerprintTracker(snapshot({ ac: { sources: [{ kind: 'jiraChecklist', items: ['AC 1', 'AC 2'] }] } })).hash);
+});
+
+test('a Jira-era story imported as a PRD links with --prd and fingerprints from a PRD snapshot', () => {
+  const dir = tmp('B10-57635');
+  ok(['init', dir, 'B10-57635']);
+  const linked = JSON.parse(ok(['tracker-link', dir, '--prd', '233', '--imported-from', 'B10-57635']));
+  assert.deepEqual(linked, { platform: 'argus', kind: 'prd', key: 'PRD 233', id: 233, project: null, url: null, importedFrom: 'B10-57635' });
+  const prdSnap = snapshot({ ref: { platform: 'argus', kind: 'prd', key: 'PRD 233', id: 233, project: null, url: null }, jira: { key: 'B10-57635', historyStatus: 'complete-from-archive' } });
+  JSON.parse(ok(['fingerprint', dir, '--snapshot', writeSnap(dir, prdSnap)]));
+  const st = state(dir);
+  assert.equal(st.tracker.kind, 'prd');
+  assert.equal(validateQaState(st).valid, true);
+  assert.notEqual(cli(['fingerprint', dir, '--snapshot', writeSnap(dir, snapshot())]).status, 0, 'a PRD-linked story refuses an issue snapshot');
+  assert.notEqual(cli(['tracker-link', dir, '--prd', 'abc']).status, 0);
+  assert.notEqual(cli(['tracker-link', dir, '--prd', '233', '--argus', 'BS-31']).status, 0, 'one of --argus or --prd');
+  const bad = { ...st, tracker: { ...st.tracker, kind: 'issue' } };
+  assert.equal(validateQaState(bad).valid, false, 'kind must agree with the key');
 });

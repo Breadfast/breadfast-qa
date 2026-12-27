@@ -28,7 +28,7 @@
  *          #   that domain and `complete-check` reports domain-out-of-team.
  *   node qa-workflow/bin/qa-cli.js fingerprint <storyDir> [--snapshot <file>]   # D4: story snapshot from
  *          #   `npm run tracker -- snapshot <KEY> --out <file>` (or on stdin) → sources.tracker + the tracker block
- *   node qa-workflow/bin/qa-cli.js tracker-link <storyDir> --argus <KEY> [--id n] [--imported-from <JIRA-KEY>]
+ *   node qa-workflow/bin/qa-cli.js tracker-link <storyDir> (--argus <KEY> | --prd <n>) [--id n] [--imported-from <JIRA-KEY>]
  *          # D4: point a story (a Jira-era B10 folder keeps its name) at its Argus item.
  *   node qa-workflow/bin/qa-cli.js rebaseline <storyDir> --by "<operator>" --reason "<why>"
  *          # D4: move a Jira-era story's provenance to the tracker ONCE, after checking Argus against the archive.
@@ -391,7 +391,7 @@ async function main() {
       const fp = fingerprintTracker(snap);
       state.sources = state.sources || {};
       state.sources.tracker = fp;
-      state.tracker = { platform: 'argus', key: snap.ref.key, id: Number.isInteger(snap.ref.id) ? snap.ref.id : null,
+      state.tracker = { platform: 'argus', kind: snap.ref.kind === 'prd' ? 'prd' : 'issue', key: snap.ref.key, id: Number.isInteger(snap.ref.id) ? snap.ref.id : null,
         project: snap.ref.project || null, url: snap.ref.url || null,
         importedFrom: (state.tracker && state.tracker.importedFrom) || (snap.jira && snap.jira.key) || null };
       qs.save(dir, state);
@@ -401,14 +401,18 @@ async function main() {
     case 'tracker-link': {
       // D4: point a story (e.g. a Jira-era B10 folder) at its Argus item. The folder keeps its name.
       const [dir] = positional;
-      if (!dir || !flags.argus) die('tracker-link <storyDir> --argus <KEY> [--id <n>] [--imported-from <JIRA-KEY>]');
-      const key = String(flags.argus);
-      if (!ARGUS_KEY_RE.test(key)) die(`not an Argus key: ${key}`);
+      if (!dir || (!flags.argus === !flags.prd)) die('tracker-link <storyDir> (--argus <KEY> | --prd <n>) [--id <n>] [--imported-from <JIRA-KEY>]');
+      // A Jira-era story may have been imported as a PRD (B10-57635 → PRD 233): --prd links it to that.
+      const isPrd = !!flags.prd;
+      if (isPrd && !/^[0-9]+$/.test(String(flags.prd))) die(`not a PRD id: ${flags.prd}`);
+      const key = isPrd ? `PRD ${Number(flags.prd)}` : String(flags.argus);
+      if (!isPrd && !ARGUS_KEY_RE.test(key)) die(`not an Argus key: ${key}`);
       if (flags['imported-from'] && !JIRA_KEY_RE.test(String(flags['imported-from']))) die(`not a Jira key: ${flags['imported-from']}`);
       const state = qs.load(dir);
       if (!state) die('no qa-state.json in ' + dir + ' (run init first)');
-      state.tracker = { platform: 'argus', key, id: flags.id ? Number(flags.id) : (state.tracker && state.tracker.key === key ? state.tracker.id : null),
-        project: key.split('-')[0], url: (state.tracker && state.tracker.key === key && state.tracker.url) || null,
+      state.tracker = { platform: 'argus', kind: isPrd ? 'prd' : 'issue', key,
+        id: isPrd ? Number(flags.prd) : flags.id ? Number(flags.id) : (state.tracker && state.tracker.key === key ? state.tracker.id : null),
+        project: isPrd ? null : key.split('-')[0], url: (state.tracker && state.tracker.key === key && state.tracker.url) || null,
         importedFrom: flags['imported-from'] ? String(flags['imported-from']) : (state.tracker && state.tracker.importedFrom) || null };
       qs.save(dir, state, { validate: !!storySource(state) });
       process.stdout.write(JSON.stringify(state.tracker, null, 2) + '\n');

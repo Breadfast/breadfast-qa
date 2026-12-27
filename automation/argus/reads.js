@@ -101,6 +101,20 @@ function createReads(client, opts = {}) {
       columnId: s.columnId, archived: !!s.archived }));
   }
 
+  /**
+   * Sub-items with their type name and board column. The column's stateType is NOT a reliable open/closed
+   * signal (in BS, "Cancelled", "Non Reproducible" and "Bug Deferred" are stateType "backlog" and "PM Review" is
+   * "completed"), so the column name is returned too and the caller decides what counts as open.
+   */
+  async function childrenWithState(item) {
+    const children = childrenOf(item);
+    if (!children.length) return children;
+    const p = await getProject(String(item.identifier || '').split('-')[0]);
+    const types = new Map(((p && p.issueTypes) || []).map((t) => [t.id, t.name]));
+    const cols = new Map(((p && p.columns) || []).map((c) => [c.id, { name: c.name, stateType: c.stateType }]));
+    return children.map((c) => ({ ...c, type: types.get(c.typeId) || null, state: cols.get(c.columnId) || null }));
+  }
+
   /** Text search inside one project. */
   async function search(q, { project = lookupProject, limit = 20 } = {}) {
     const r = await client.get(`/projects/${encodeURIComponent(project)}/issues/search`, { q, limit });
@@ -184,7 +198,7 @@ function createReads(client, opts = {}) {
     return { status: 'not-imported', jiraKey, jira };
   }
 
-  return { getProject, getIssue, stateOf, jiraBlock, listComments, listAttachments, linksOf, childrenOf, search, prdContext, docsForIssue, exportDoc, whereIs, issueUrl };
+  return { getProject, getIssue, stateOf, jiraBlock, listComments, listAttachments, linksOf, childrenOf, childrenWithState, search, prdContext, docsForIssue, exportDoc, whereIs, issueUrl };
 }
 
 module.exports = { createReads };

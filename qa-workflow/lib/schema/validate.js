@@ -12,6 +12,8 @@
 const SHA256 = /^[a-f0-9]{64}$/;
 const TICKET = /^[A-Z][A-Z0-9]+-[0-9]+$/;
 const ARGUS_KEY = /^[A-Z][A-Z0-9]{0,9}-[0-9]+$/;
+/** A story's Argus item: an issue key (BS-31) or a PRD ("PRD 233": a Jira-era story imported as a PRD). */
+const ARGUS_PRD = /^PRD [0-9]+$/;
 const KEY = /^[a-z][a-z0-9-]*$/;
 const GEN = /^[a-z0-9-]+@[0-9]+\.[0-9]+$/;
 const NODE = /^[0-9]+[:-][0-9]+$/;
@@ -73,7 +75,9 @@ function validateQaState(s) {
     if (!isObj(tr)) err('tracker', 'must be an object');
     else {
       if (tr.platform !== 'argus') err('tracker.platform', 'must be argus');
-      if (typeof tr.key !== 'string' || !ARGUS_KEY.test(tr.key)) err('tracker.key', 'must match ' + ARGUS_KEY);
+      if (typeof tr.key !== 'string' || !(ARGUS_KEY.test(tr.key) || ARGUS_PRD.test(tr.key))) err('tracker.key', 'must be an Argus key (' + ARGUS_KEY + ') or "PRD <n>"');
+      if (tr.kind != null && !['issue', 'prd'].includes(tr.kind)) err('tracker.kind', 'must be issue or prd');
+      if (typeof tr.key === 'string' && tr.kind != null && (tr.kind === 'prd') !== ARGUS_PRD.test(tr.key)) err('tracker.kind', `${tr.kind} does not match the key ${tr.key}`);
       if (tr.id != null && !Number.isInteger(tr.id)) err('tracker.id', 'must be an integer or null');
       if (tr.importedFrom != null && !TICKET.test(String(tr.importedFrom))) err('tracker.importedFrom', 'must be a Jira key or null');
     }

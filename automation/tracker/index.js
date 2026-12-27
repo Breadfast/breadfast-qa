@@ -20,11 +20,15 @@
  */
 const { createArgus, ArgusError } = require('../argus');
 const { createHistory } = require('./history');
-const { buildSnapshot } = require('./snapshot');
+const { buildSnapshot, buildPrdSnapshot } = require('./snapshot');
 const verify = require('../argus/verify');
 const team = require('../config/team');
 
 const fail = (code, message) => new ArgusError({ code, method: 'WRITE', route: '', message });
+/** "PRD 233", "PRD-233" or "prd:233" → 233; anything else → null. */
+const prdIdOf = (key) => { const m = /^(?:PRD[\s-]?|prd:)(\d+)$/i.exec(String(key || '').trim()); return m ? Number(m[1]) : null; };
+/** Columns that close an item whatever their stateType says (BS: "Cancelled" is stateType backlog). */
+const CLOSED_NAMES = /^(cancelled|canceled|duplicate|not a bug)$/i;
 
 /**
  * @param {object} [opts]  passed to createArgus and createHistory (apiKey, archiveDir, offline, includePeople…)
@@ -87,6 +91,39 @@ function createTracker(opts = {}) {
     return verify.result(ref, verify.diffChecklist(fresh, { title, items }), { checklistId, action: plan.action });
   }
 
+  /**
+   * Sub-items with type and column. `open` keeps those not in a completed column and not Cancelled / Duplicate /
+   * Not a bug; columns such as "Bug Deferred", "Known issue" or "Non Reproducible" stay in, because whether they
+   * still count is a human call: the column name is always shown. `type` filters by type name (e.g. "Bug").
+   */
+  async function children(key, { open = false, type = null } = {}) {
+    const { ref, item } = await argus.getIssue(key);
+    let list = argus.childrenWithState ? await argus.childrenWithState(item) : argus.childrenOf(item);
+    list = list.filter((c) => !c.archived);
+    if (type) list = list.filter((c) => String(c.type || '').toLowerCase() === String(type).toLowerCase());
+    if (open) list = list.filter((c) => !(c.state && (c.state.stateType === 'completed' || CLOSED_NAMES.test(c.state.name))));
+    return { ref, children: list };
+  }
+
+  /**
+   * Delete one attachment by file name (cannot be undone): the name must match exactly one attachment, or pass
+   * the attachment id. Read back: the attachment list no longer has it.
+   */
+  async function removeAttachment(key, filename, { id = null, dry = false, allowProject = null } = {}) {
+    const { ref, item } = await argus.getIssue(key);
+    guard(ref.project, { storyProject: ref.project, allowProject });
+    const all = await argus.listAttachments(item.id);
+    const hits = all.filter((a) => (id ? String(a.id) === String(id) : a.filename === filename));
+    if (!hits.length) throw fail('NOT_FOUND', `${ref.key} has no attachment ${id ? `with id ${id}` : `named "${filename}"`}`);
+    if (hits.length > 1) throw fail('CONFLICT', `${ref.key} has ${hits.length} attachments named "${filename}" (ids ${hits.map((a) => a.id).join(', ')}); pass --id`);
+    const target = hits[0];
+    if (dry) return { ok: true, dry: true, ref, would: { route: `DELETE /attachments/${target.id}`, filename: target.filename, sizeBytes: target.sizeBytes } };
+    await argus.writes.deleteAttachment(target.id);
+    const after = await argus.listAttachments(item.id);
+    const still = after.some((a) => String(a.id) === String(target.id));
+    return verify.result(ref, { diff: still ? [{ field: 'attachment', expected: `${target.filename} removed`, actual: 'still listed' }] : [], warnings: [] }, { removed: { id: target.id, filename: target.filename } });
+  }
+
   /** Make a bug a sub-item of a story (same project, the parent not itself a sub-item), read back. */
   async function setParent(key, parentKey, { dry = false, allowProject = null } = {}) {
     const [{ ref, item }, { ref: pref, item: parent }] = await Promise.all([argus.getIssue(key), argus.getIssue(parentKey)]);
@@ -109,17 +146,21 @@ function createTracker(opts = {}) {
     listComments: (issueId) => argus.listComments(issueId),
     listAttachments: (issueId) => argus.listAttachments(issueId),
     links: (item) => argus.linksOf(item),
-    children: (item) => argus.childrenOf(item),
+    children,
     search: (q, o) => argus.search(q, o),
     /** Live lookup through Argus's own Jira connection; for history prefer `history()`, which is local-first. */
     whereIs: (jiraKey, o) => argus.whereIs(jiraKey, o),
     history: (jiraKey) => history.resolve(jiraKey),
-    snapshot: (key) => buildSnapshot(key, { argus, history }),
+    /** An issue key, or "PRD <n>" for a story Argus imported as a PRD. docText: the external spec's recorded text. */
+    snapshot: (key, { docText = null } = {}) => (prdIdOf(key) != null
+      ? buildPrdSnapshot(prdIdOf(key), { argus, history, docText })
+      : buildSnapshot(key, { argus, history, docText })),
     // writes (D4 phase 4)
     guard,
     addComment,
     postChecklist,
     setParent,
+    removeAttachment,
     argus,
   };
 }

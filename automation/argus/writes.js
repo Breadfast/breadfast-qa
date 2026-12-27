@@ -14,6 +14,7 @@
  *   PATCH  /checklists/items/{itemId}             edit an item ({ content, done })
  *   DELETE /checklists/items/{itemId}             remove an item
  *   POST   /issues/{issueId}/links                link two issues ({ targetIssueId, kind })
+ *   DELETE /attachments/{publicId}               delete an attachment (cannot be undone)
  * Evidence uploads stay in attach_files.js (multipart, POST /issues/{issueId}/attachments).
  */
 const { ArgusError } = require('./client');
@@ -43,6 +44,10 @@ function createWrites(client) {
     addChecklistItem: (checklistId, content) => client.send('POST', `/checklists/${num(checklistId, 'checklistId')}/items`, { content: String(content) }),
     updateChecklistItem: (itemId, patch) => client.send('PATCH', `/checklists/items/${num(itemId, 'itemId')}`, patch),
     deleteChecklistItem: (itemId) => client.send('DELETE', `/checklists/items/${num(itemId, 'itemId')}`),
+    deleteAttachment: (publicId) => {
+      if (!/^[A-Za-z0-9_-]+$/.test(String(publicId || ''))) throw new ArgusError({ code: 'INVALID', method: 'DELETE', route: '/attachments/{publicId}', message: `not an attachment id: "${publicId}"` });
+      return client.send('DELETE', `/attachments/${enc(publicId)}`);
+    },
     linkIssues: (issueId, targetIssueId, kind) => {
       if (!LINK_KINDS.includes(kind)) throw new ArgusError({ code: 'INVALID', method: 'POST', route: '/issues/{issueId}/links', message: `link kind must be one of ${LINK_KINDS.join(', ')}` });
       return client.send('POST', `/issues/${num(issueId, 'issueId')}/links`, { targetIssueId: num(targetIssueId, 'targetIssueId'), kind });

@@ -4,7 +4,11 @@
  * Tracker contract on the command line (D4). What skills run instead of calling Argus or Jira tools.
  *
  *   npm run tracker -- whoami
- *   npm run tracker -- snapshot BS-31 [--out <storyDir>/requirements-analysis/story-snapshot.json]
+ *   npm run tracker -- snapshot BS-31 [--out <storyDir>/requirements-analysis/story-snapshot.json] [--doc-text <file> | --keep-doc-text]
+ *   npm run tracker -- snapshot "PRD 233" …     (a Jira-era story Argus imported as a PRD)
+ *   npm run tracker -- children BS-31 [--type Bug] [--open]
+ *   npm run tracker -- search "<text>" --project BS [--limit 20]
+ *   npm run tracker -- remove-attachment BS-1500 <filename> [--id <attachmentId>] [--dry]   (cannot be undone)
  *   npm run tracker -- history B10-63515 [--people] [--offline]
  *   npm run tracker -- where B10-57635          (live lookup through Argus's own Jira connection)
  *   npm run tracker -- comment BS-31 --file <body.md> [--dry] [--allow-project <KEY>]
@@ -15,14 +19,36 @@
  * refused write (allowlist, conflict) or a write that did not read back; 2 = bad arguments.
  * Never prints the API key. History results drop people fields unless --people.
  * Bugs: npm run file-bug. HLS: npm run post-hls. Evidence: npm run argus-attach.
+ *
+ * --doc-text <file>: the text of the story's external spec (a Google Doc), read by the agent with the Google Drive
+ * connector and saved to a file; it is recorded with the read time and becomes part of the story's hash.
+ * --keep-doc-text: carry the text recorded in the existing --out file over to the new snapshot (same link only),
+ * marked as carried over. Without either, only the link is recorded and hashed.
  */
 const fs = require('fs');
 const path = require('path');
 const { createTracker } = require('./index');
 
-const USAGE = 'usage: tracker <whoami | snapshot <ARGUS-KEY> [--out <file>] | history <JIRA-KEY> [--people] [--offline] | where <JIRA-KEY>\n'
-  + '               | comment <ARGUS-KEY> --file <body.md> [--dry] | set-parent <ARGUS-KEY> <STORY-KEY> [--dry]>   [--allow-project <KEY>]';
-const VALUE_FLAGS = new Set(['--out', '--file', '--allow-project']);
+const USAGE = 'usage: tracker <whoami | snapshot <ARGUS-KEY|"PRD n"> [--out <file>] [--doc-text <file> | --keep-doc-text] | history <JIRA-KEY> [--people] [--offline]\n'
+  + '               | where <JIRA-KEY> | children <KEY> [--type Bug] [--open] | search <text> --project <KEY> [--limit n]\n'
+  + '               | comment <ARGUS-KEY> --file <body.md> [--dry] | set-parent <ARGUS-KEY> <STORY-KEY> [--dry]\n'
+  + '               | remove-attachment <ARGUS-KEY> <filename> [--id <attachmentId>] [--dry]>   [--allow-project <KEY>]';
+const VALUE_FLAGS = new Set(['--out', '--file', '--allow-project', '--doc-text', '--type', '--project', '--limit', '--id']);
+
+/** The doc text to record: a fresh read handed in as a file, or the text already recorded in the --out file. */
+function docTextFrom(val, flags, out) {
+  if (val['--doc-text']) {
+    const text = fs.readFileSync(val['--doc-text'], 'utf8');
+    if (!text.trim()) throw Object.assign(new Error(`${val['--doc-text']} is empty`), { code: 'INVALID' });
+    return { text, readAt: new Date().toISOString(), readWith: 'google-drive' };
+  }
+  if (flags.has('--keep-doc-text') && out && fs.existsSync(out)) {
+    const old = JSON.parse(fs.readFileSync(out, 'utf8'));
+    const src = ((old.ac && old.ac.sources) || []).find((x) => x.kind === 'prdDocLink' && x.text);
+    if (src) return { text: src.text, readAt: src.readAt, readWith: src.readWith, carriedOver: true, url: src.url };
+  }
+  return null;
+}
 
 function parse(argv) {
   const pos = []; const val = {}; const flags = new Set();
@@ -46,9 +72,28 @@ async function main(argv, deps = {}) {
   let code = 0;
   if (cmd === 'whoami') { result = await tracker.whoami(); summary = 'Argus key accepted'; }
   else if (cmd === 'snapshot') {
-    result = await tracker.snapshot(arg);
+    const docText = docTextFrom(val, flags, out);
+    result = await tracker.snapshot(arg, { docText });
+    const link = result.ac.sources.find((x) => x.kind === 'prdDocLink');
+    if (docText && docText.carriedOver && link && link.url !== docText.url) {
+      link.text = undefined; link.readAt = undefined; link.note = 'The spec link changed since the text was recorded, so the old text was NOT carried over: read the new doc with the Google Drive connector.';
+      result.hash = require('./snapshot').snapshotHash(result);
+    }
     summary = `${result.ref.key} · ${result.state ? result.state.name : 'state ?'} · ${result.comments.length} comment(s) · AC sources: ${result.ac.sources.map((s) => s.kind).join(', ') || 'none'}`
-      + (result.jira ? ` · imported from ${result.jira.key} (history: ${result.jira.historyStatus})` : '');
+      + (result.jira ? ` · imported from ${result.jira.key} (history: ${result.jira.historyStatus})` : '')
+      + (link ? (link.text ? ` · external spec text recorded (read ${link.readAt}${docText && docText.carriedOver ? ', carried over' : ''})` : ' · EXTERNAL SPEC NOT RECORDED: read it with the Google Drive connector and pass --doc-text') : '');
+  } else if (cmd === 'children') {
+    result = await tracker.children(arg, { open: flags.has('--open'), type: val['--type'] || null });
+    summary = `${result.ref.key} · ${result.children.length} sub-item(s)${val['--type'] ? ` of type ${val['--type']}` : ''}${flags.has('--open') ? ' not closed (check the column names: Bug Deferred, Known issue and the like are still listed)' : ''}`;
+  } else if (cmd === 'search') {
+    if (!val['--project']) { process.stderr.write(USAGE + '\n'); return 2; }
+    result = await tracker.search(arg, { project: val['--project'], limit: val['--limit'] ? Number(val['--limit']) : 20 });
+    summary = `${result.length} result(s) in ${val['--project']} for "${arg}" (an empty answer is not proof that nothing exists)`;
+  } else if (cmd === 'remove-attachment') {
+    if (!arg2 && !val['--id']) { process.stderr.write(USAGE + '\n'); return 2; }
+    result = await tracker.removeAttachment(arg, arg2 || null, { id: val['--id'] || null, ...writeOpts });
+    summary = result.dry ? `${result.ref.key} · --dry: would delete ${result.would.filename}` : `${result.ref.key} · ${result.removed.filename} ${result.ok ? 'removed, verified by a fresh read' : 'NOT VERIFIED as removed'}`;
+    if (!result.ok) code = 1;
   } else if (cmd === 'history') {
     result = await tracker.history(arg);
     summary = `${result.jiraKey} · ${result.status}${result.argus ? ` · now ${result.argus.key}` : ''}`
