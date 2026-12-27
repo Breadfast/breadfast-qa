@@ -26,7 +26,9 @@ for (const args of [[], ['--spec', spec], ['--spec', spec, '--dry'], ['--spec', 
     assert.equal(r.stdout, '');
     assert.match(r.stderr, /retired: Jira is no longer the tracker/);
     assert.match(r.stderr, /Argus/);
+    assert.match(r.stderr, /npm run file-bug -- --spec/, 'the way to file a bug now is the Argus filer');
     assert.match(r.stderr, /npm run argus-attach/);
+    assert.doesNotMatch(r.stderr, /create it with the Argus connector/, 'the connector skips the allowlist and the read-back');
     assert.match(r.stderr, /Nothing was sent/);
   });
 }
