@@ -74,8 +74,17 @@ if (storyDir) {
   if (!title) {
     const req = path.join(storyDir, 'requirements-analysis', 'requirements.md');
     if (fs.existsSync(req)) {
-      const h1 = (fs.readFileSync(req, 'utf8').match(/^#\s+(.+)$/m) || [])[1] || '';
-      title = h1.replace(/^.*?—\s*/, '').replace(new RegExp('^' + ticket + '\\s*[·:—-]\\s*'), '').trim();
+      const doc = fs.readFileSync(req, 'utf8');
+      const h1 = (doc.match(/^#\s+(.+)$/m) || [])[1] || '';
+      title = h1.replace(/^.*?—\s*/, '').replace(new RegExp('^' + ticket + '(\\s*[·:—-]\\s*|\\s*$)'), '').trim();
+      // A heading that is only "Requirements — KEY" leaves nothing but the key, and the page then read
+      // "B10-63917 — B10-63917" (B10-63917, 2026-12-17). Fall back to the Jira summary, then to the
+      // first bold line of the document, which is where the story name sits in that layout.
+      if (!title) {
+        const issue = path.join(storyDir, 'requirements-analysis', 'jira-issue.json');
+        try { title = (JSON.parse(fs.readFileSync(issue, 'utf8')).summary || '').trim(); } catch (_) { title = ''; }
+      }
+      if (!title) title = ((doc.match(/^\*\*(.+?)\*\*/m) || [])[1] || '').trim();
     }
   }
 }
@@ -270,8 +279,10 @@ const html = `<title>${esc(ticket)} — Test Case Review</title>
   @media (max-width:900px){ .shell{grid-template-columns:1fr} }
 
   nav{border-right:1px solid var(--rule); background:var(--surface);
-    position:sticky; top:63px; max-height:calc(100vh - 63px); overflow-y:auto}
-  @media (max-width:900px){ nav{position:static; max-height:320px; border-right:0;
+    position:sticky; top:63px; max-height:calc(100vh - 63px); overflow-y:auto;
+    /* the fixed .bar covers the rail's bottom edge; without this the last case can never scroll clear of it */
+    padding-bottom:120px}
+  @media (max-width:900px){ nav{position:static; max-height:320px; padding-bottom:0; border-right:0;
     border-bottom:1px solid var(--rule)} }
   nav .railhead{padding:14px 18px 8px; border-bottom:1px solid var(--rule);
     display:flex; align-items:baseline; gap:8px}
