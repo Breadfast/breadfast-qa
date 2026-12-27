@@ -1,0 +1,220 @@
+'use strict';
+/**
+ * D4 phase 3: the history reader, the story snapshot and the tracker CLI, against a fixture archive and a fake
+ * Argus adapter. No network, no Jira, and the real archive is never read.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { createHistory } = require('./history');
+const { createTracker } = require('./index');
+const { snapshotHash } = require('./snapshot');
+
+const adf = (...paras) => ({ type: 'doc', version: 1, content: paras.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) });
+const person = { accountId: 'a1', displayName: 'Some Person', emailAddress: 'p@example.com' };
+
+/** A Jira record as the archive stores it. */
+function record(key, extra = {}) {
+  const names = { customfield_10042: 'Steps', customfield_10043: 'Actual Result', customfield_20000: 'Checklist Text', customfield_10020: 'Sprint' };
+  return { key, archivedAt: '2026-12-27T12:00:00Z', issue: { key, names, fields: {
+    summary: `summary ${key}`, issuetype: { name: 'Bug' }, status: { name: 'Done' }, created: '2026-11-01T10:00:00.000+0200', updated: '2026-11-02T10:00:00.000+0200',
+    assignee: person, reporter: person, description: adf(`description of ${key}`), customfield_10042: '1-open the app', customfield_10043: adf('it crashes'),
+    customfield_10020: [{ name: 'Sprint 9' }], attachment: [], issuelinks: [], subtasks: [], ...extra } },
+  comments: [{ id: '11', created: '2026-11-01', author: person, body: adf(`comment on ${key}`) }], changelog: [{ id: 1 }, { id: 2 }], properties: {} };
+}
+
+function fixtureArchive() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jira-archive-'));
+  const sweep = path.join(dir, 'sweep'); fs.mkdirSync(path.join(sweep, 'argus'), { recursive: true });
+  const keys = {
+    'B10-1': { result: 'matched-issue', argusKey: 'BS-1', argusId: 101, kind: 'issue' },
+    'B10-2': { result: 'matched-issue', argusKey: 'BS-2', argusId: 102, kind: 'issue' },
+    'B10-3': { result: 'matched-prd', argusKey: 'PRD 7', argusId: 7, kind: 'prd' },
+    'B10-4': { result: 'not-in-argus', argusKey: null },
+    'B10-5': { result: 'no-record-returned', argusKey: null },
+    'B10-6': { result: 'matched-issue', argusKey: 'CBF-6', kind: 'issue' },
+    'B10-7': { result: 'matched-issue', argusKey: 'SB-7', kind: 'issue' },
+    'B10-8': { result: 'matched-issue', argusKey: 'BS-8', argusId: 108, kind: 'issue' },
+    'B10-9': { result: 'matched-issue', argusKey: 'BS-9', argusId: 109, kind: 'issue' },
+  };
+  fs.writeFileSync(path.join(sweep, 'mapping.json'), JSON.stringify({ keys, relatedKeys: {}, unverifiedCandidates: { 'B10-4': { candidate: 'PRD 99', evidence: 'same title', status: 'UNVERIFIED' } } }));
+  const missing = (...areas) => ({ complete: !areas.length, missing: areas.map((area) => ({ area, detail: '' })) });
+  fs.writeFileSync(path.join(sweep, 'manifest.json'), JSON.stringify({ entries: [
+    { sourceKey: 'B10-1', completeness: missing() }, { sourceKey: 'B10-2', completeness: missing('comments', 'checklist/AC', 'attachments') },
+    { sourceKey: 'B10-3', completeness: missing('comments', 'status', 'links', 'checklist/AC') }, { sourceKey: 'B10-8', completeness: missing() }, { sourceKey: 'B10-9', completeness: missing() },
+  ] }));
+  fs.writeFileSync(path.join(sweep, 'inventory.json'), JSON.stringify({ keys: [{ key: 'B10-5', occurrences: 3, folders: ['B10-100'], files: ['B10-100/defects/defects.md'] }] }));
+  fs.writeFileSync(path.join(sweep, 'validation-2026-12-27.json'), JSON.stringify({ issues: {
+    restrictedNotMarkedInMapping: { correction: [{ sourceKey: 'B10-6', argusKey: 'CBF-6', status: 'permission-restricted' }, { sourceKey: 'B10-7', argusKey: 'SB-7', status: 'permission-restricted' }] },
+    prdGapsOverClaimed: { correction: [{ sourceKey: 'B10-3', overClaimed: ['links'] }] } } }));
+  fs.writeFileSync(path.join(sweep, 'recheck-2026-12-27.json'), JSON.stringify({ results: [{ jiraKey: 'B10-7', argusKey: 'SB-7', argusId: 107, result: 'complete', gaps: [], checkedAt: '2026-12-27T15:00:00Z' }] }));
+  for (const k of ['B10-1', 'B10-3', 'B10-4', 'B10-6', 'B10-7', 'B10-8', 'B10-9']) fs.writeFileSync(path.join(dir, `${k}.json`), JSON.stringify(record(k)));
+  const r2 = record('B10-2', { customfield_20000: adf('AC 1 shows the banner', 'AC 2 hides it after closing'), attachment: [{ id: '900', filename: 'actual-x.png', size: 4, mimeType: 'image/png' }] });
+  r2.comments.push({ id: '12', created: '2026-11-03', author: person, body: adf('second comment') });
+  fs.writeFileSync(path.join(dir, 'B10-2.json'), JSON.stringify(r2));
+  fs.mkdirSync(path.join(dir, 'attachments', 'B10-2'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'attachments', 'B10-2', '900-actual-x.png'), 'png!');
+  fs.writeFileSync(path.join(sweep, 'argus', 'B10-8.json'), JSON.stringify({ capturedAt: '2026-12-27T13:00:00Z', item: { id: 108, identifier: 'BS-8', title: 'T8', description: 'd8' },
+    block: { key: 'B10-8', status: 'Done', type: 'Bug', created: 'c', updated: 'u', changelog: [{}, {}], fields: [{ name: 'Steps', value: '1-open the app' }], sprints: ['Sprint 9'], links: [], attachments: [] },
+    comments: [{ id: 1, body: 'comment on B10-8', importedFromJira: true }] }));
+  return dir;
+}
+
+/** A fake Argus adapter. failures: { "<key or id>": code } makes getIssue throw that ArgusError code. */
+function fakeArgus({ failures = {}, items = {}, prd = null } = {}) {
+  const calls = [];
+  const blockFor = (jiraKey) => ({ key: jiraKey, status: 'Done', type: 'Bug', created: 'c', updated: 'u', assignee: 'Some Person', reporter: 'Some Person',
+    changelog: [{}, {}], fields: [{ name: 'Steps', value: '1-open the app' }, { name: 'Actual Result', value: 'it crashes' }], sprints: ['Sprint 9'], links: [], attachments: [] });
+  const byKey = { 'BS-1': { id: 101, identifier: 'BS-1', title: 'T1', description: 'description of B10-1', columnId: 1, typeId: 10, jira: 'B10-1' },
+    'BS-2': { id: 102, identifier: 'BS-2', title: 'T2', description: 'description of B10-2', columnId: 1, typeId: 10, jira: 'B10-2', parent: { id: 5, identifier: 'MA-1' } },
+    'SB-7': { id: 107, identifier: 'SB-7', title: 'T7', description: 'description of B10-7', columnId: 1, typeId: 10, jira: 'B10-7' },
+    'BS-9': { id: 109, identifier: 'BS-9', title: 'T9', description: 'x', columnId: 1, typeId: 10, jira: 'B10-9' },
+    'BS-50': { id: 150, identifier: 'BS-50', title: 'Native', description: 'native story', columnId: 1, typeId: 10, jira: null, prd: { id: 77 } }, ...items };
+  const byId = Object.fromEntries(Object.values(byKey).map((i) => [i.id, i]));
+  const err = (code) => Object.assign(new Error(code), { code });
+  return {
+    calls,
+    async getIssue(k) { calls.push(['getIssue', k]); if (failures[k]) throw err(failures[k]); const item = byKey[k] || byId[k]; if (!item) throw err('NOT_FOUND');
+      return { ref: { platform: 'argus', kind: 'issue', key: item.identifier, id: item.id, project: item.identifier.split('-')[0], url: `https://web/${item.identifier}` }, item }; },
+    async jiraBlock(id) { calls.push(['jiraBlock', id]); const i = byId[id]; return i && i.jira ? blockFor(i.jira) : null; },
+    async listComments(id) { calls.push(['listComments', id]); const i = byId[id]; return i && i.jira ? [{ id: 1, body: `comment on ${i.jira}`, author: 'Some Person', importedFromJira: true, createdAt: '2026-11-01' }] : [{ id: 9, body: 'new argus comment', author: 'Someone', importedFromJira: false, createdAt: '2026-12-28' }]; },
+    async listAttachments() { return [{ id: 'p1', filename: 'a.png', contentType: 'image/png', sizeBytes: 3, createdAt: 'x', url: 'https://public/raw/p1' }]; },
+    async stateOf() { return { id: 1, name: 'In Progress', stateType: 'started' }; },
+    async getProject() { return { issueTypes: [{ id: 10, name: 'Story' }] }; },
+    async prdContext(id) { return prd || { ref: { kind: 'prd', id }, prd: { title: 'P', status: 'in_progress' }, stories: [], comments: [], attachments: [], doc: null }; },
+    linksOf: () => [], childrenOf: () => [],
+  };
+}
+
+// ── history reader ──────────────────────────────────────────────────────────────────────────────────
+
+test('a complete imported issue is served from the Argus Jira block, people dropped', async () => {
+  const argus = fakeArgus();
+  const h = await createHistory({ archiveDir: fixtureArchive(), argus }).resolve('B10-1');
+  assert.equal(h.status, 'complete');
+  assert.deepEqual(h.argus, { kind: 'issue', key: 'BS-1', id: 101, ref: null });
+  assert.ok(h.sources.some((s) => s.kind === 'argus-jira-block' && s.asOf === 'live'));
+  assert.equal(h.historical.customFields.Steps, '1-open the app');
+  assert.equal(h.historical.people, undefined);
+  assert.ok(!JSON.stringify(h).includes('Some Person'), 'a person leaked into the default result');
+});
+
+test('gaps in Argus are filled from the archive: comments, checklist, and the attachment on disk', async () => {
+  const dir = fixtureArchive();
+  const h = await createHistory({ archiveDir: dir, argus: fakeArgus() }).resolve('B10-2');
+  assert.equal(h.status, 'complete-from-archive');
+  assert.deepEqual(h.completeness.filledFromArchive.sort(), ['attachments', 'checklist/AC', 'comments']);
+  assert.equal(h.historical.comments.length, 2);
+  assert.deepEqual(h.historical.checklist, ['AC 1 shows the banner', 'AC 2 hides it after closing']);
+  assert.equal(h.historical.attachments[0].localPath, path.join(dir, 'attachments', 'B10-2', '900-actual-x.png'));
+});
+
+test('a PRD comes from the archive, over-claimed areas are not reported as filled', async () => {
+  const h = await createHistory({ archiveDir: fixtureArchive(), argus: fakeArgus() }).resolve('B10-3');
+  assert.equal(h.argus.kind, 'prd');
+  assert.equal(h.status, 'complete-from-archive');
+  assert.ok(!h.completeness.filledFromArchive.includes('links'), 'links were over-claimed and must not be "filled"');
+  assert.ok(h.notes.some((n) => /PRDs keep no Jira block/.test(n)));
+});
+
+test('not in Argus: archive-only, and an unverified candidate is listed but never mapped', async () => {
+  const h = await createHistory({ archiveDir: fixtureArchive(), argus: fakeArgus() }).resolve('B10-4');
+  assert.equal(h.status, 'archive-only');
+  assert.equal(h.argus, null);
+  assert.deepEqual(h.candidates, [{ argus: 'PRD 99', status: 'unverified', evidence: 'same title' }]);
+});
+
+test('unresolved keys stay unresolved, with the local references and no deletion claim', async () => {
+  const h = await createHistory({ archiveDir: fixtureArchive(), argus: fakeArgus() }).resolve('B10-5');
+  assert.equal(h.status, 'unresolved');
+  assert.deepEqual(h.references.files, ['B10-100/defects/defects.md']);
+  assert.match(h.notes[0], /Not assumed deleted/);
+});
+
+test('restricted records: from the errata, or a 403 at read time; a later re-check that found it readable wins', async () => {
+  const dir = fixtureArchive();
+  const argus = fakeArgus({ failures: { 'BS-9': 'FORBIDDEN', 109: 'FORBIDDEN' } });
+  const r6 = await createHistory({ archiveDir: dir, argus }).resolve('B10-6');
+  assert.equal(r6.status, 'restricted');
+  assert.equal(r6.historical.summary, 'summary B10-6');
+  const r9 = await createHistory({ archiveDir: dir, argus }).resolve('B10-9');
+  assert.equal(r9.status, 'restricted');
+  const r7 = await createHistory({ archiveDir: dir, argus: fakeArgus() }).resolve('B10-7');
+  assert.equal(r7.status, 'complete');
+  assert.equal(r7.argus.id, 107);
+});
+
+test('Argus unreachable: the sweep copy is used and labelled with its capture time', async () => {
+  const h = await createHistory({ archiveDir: fixtureArchive(), argus: fakeArgus({ failures: { 108: 'UPSTREAM' } }) }).resolve('B10-8');
+  assert.equal(h.status, 'complete');
+  assert.ok(h.sources.some((s) => s.kind === 'argus-snapshot' && s.asOf === '2026-12-27T13:00:00Z'));
+  assert.ok(h.notes.some((n) => /Argus unavailable/.test(n)));
+});
+
+test('offline mode never calls Argus', async () => {
+  const argus = fakeArgus();
+  const h = await createHistory({ archiveDir: fixtureArchive(), argus, offline: true }).resolve('B10-8');
+  assert.equal(h.status, 'complete');
+  assert.equal(argus.calls.length, 0);
+});
+
+test('a key outside the sweep is not-in-sweep, and a missing archive is archive-unavailable: nothing inferred', async () => {
+  assert.equal((await createHistory({ archiveDir: fixtureArchive(), argus: fakeArgus() }).resolve('B10-404')).status, 'not-in-sweep');
+  const gone = await createHistory({ archiveDir: path.join(os.tmpdir(), 'no-such-archive-' + Date.now()), argus: fakeArgus() }).resolve('B10-1');
+  assert.equal(gone.status, 'archive-unavailable');
+  assert.equal(gone.argus, null);
+});
+
+test('people come back only when asked for', async () => {
+  const h = await createHistory({ archiveDir: fixtureArchive(), argus: fakeArgus(), includePeople: true }).resolve('B10-2');
+  assert.deepEqual(h.historical.people, { assignee: 'Some Person', reporter: 'Some Person' });
+});
+
+test('the history reader has no way to reach Jira', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'history.js'), 'utf8');
+  assert.doesNotMatch(src, /credentials|atlassian\.net|fetch\(|whereIs\(/);
+});
+
+// ── snapshot ────────────────────────────────────────────────────────────────────────────────────────
+
+test('snapshot of an imported story: history attached, AC from the description and the Jira checklist, no public URLs', async () => {
+  const dir = fixtureArchive();
+  const tracker = createTracker({ argus: fakeArgus(), archiveDir: dir });
+  const s = await tracker.snapshot('BS-2');
+  assert.equal(s.schema, 'story-snapshot/1');
+  assert.deepEqual(s.jira, { key: 'B10-2', historyStatus: 'complete-from-archive' });
+  assert.deepEqual(s.ac.sources.map((x) => x.kind), ['description', 'jiraChecklist']);
+  assert.deepEqual(s.parent, { key: 'MA-1', id: 5 });
+  assert.ok(!JSON.stringify(s.attachments).includes('https://public'), 'attachment download URLs are public and must not be stored');
+  assert.match(s.hash, /^[0-9a-f]{64}$/);
+});
+
+test('snapshot of a native story: no Jira history; an external PRD spec becomes a link to read with Google Drive', async () => {
+  const prd = { ref: { kind: 'prd', id: 77 }, prd: { title: 'P', status: 'in_progress' }, stories: [], comments: [], attachments: [], doc: { kind: 'external', url: 'https://docs.google.com/document/d/x' } };
+  const s = await createTracker({ argus: fakeArgus({ prd }), archiveDir: fixtureArchive() }).snapshot('BS-50');
+  assert.equal(s.jira, null);
+  assert.equal(s.history, null);
+  assert.deepEqual(s.ac.sources.map((x) => x.kind), ['description', 'prdDocLink']);
+  assert.equal(s.ac.sources[1].url, 'https://docs.google.com/document/d/x');
+});
+
+test('the snapshot hash is stable and changes when a comment changes', () => {
+  const base = { title: 't', description: 'd', ac: { sources: [{ kind: 'prdDoc', text: 'AC 1' }] }, comments: [{ id: 1, body: 'a' }] };
+  assert.equal(snapshotHash(base), snapshotHash(JSON.parse(JSON.stringify(base))));
+  assert.notEqual(snapshotHash(base), snapshotHash({ ...base, comments: [{ id: 1, body: 'b' }] }));
+});
+
+// ── CLI ─────────────────────────────────────────────────────────────────────────────────────────────
+
+test('CLI: history works offline from the archive, and bad arguments exit 2', () => {
+  const cli = path.join(__dirname, 'cli.js');
+  const env = { ...process.env, QA_JIRA_ARCHIVE: fixtureArchive() }; // offline: the Argus key is never read
+  const r = spawnSync(process.execPath, [cli, 'history', 'B10-4', '--offline'], { encoding: 'utf8', env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).status, 'archive-only');
+  assert.match(r.stderr, /B10-4 · archive-only/);
+  assert.equal(spawnSync(process.execPath, [cli], { encoding: 'utf8', env }).status, 2);
+});

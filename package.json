@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test \"qa-workflow/**/*.test.js\" \"automation/config/*.test.js\" \"automation/*.test.js\" \"automation/helpers/*.test.js\" \"automation/argus/*.test.js\" \"scripts/*.test.mjs\"",
+    "test": "node --test \"qa-workflow/**/*.test.js\" \"automation/config/*.test.js\" \"automation/*.test.js\" \"automation/helpers/*.test.js\" \"automation/argus/*.test.js\" \"automation/tracker/*.test.js\" \"scripts/*.test.mjs\"",
     "test:team": "node --test \"automation/config/*.test.js\" \"automation/*.test.js\"",
     "test:machinery": "node --test \"qa-workflow/lib/**/*.test.js\"",
     "test:visual": "node --test \"qa-workflow/capabilities/visual/**/*.test.js\"",
@@ -18,6 +18,7 @@
     "bcard-user": "node automation/bcard-user/create_bcard_user.js",
     "card-sandbox": "node automation/card-sandbox/server.js",
     "argus-attach": "node automation/argus/attach_files.js",
+    "tracker": "node automation/tracker/cli.js",
     "secret-scan": "node scripts/secret-scan.mjs",
     "hooks:install": "git config core.hooksPath .githooks"
   },
