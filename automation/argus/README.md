@@ -18,6 +18,37 @@ npm run argus-attach -- BS-414 ~/Downloads/BS-414/actual-spend-tracker-missing-t
 The claude.ai Argus connector cannot do this. Its `add_attachment` takes the file as base64 inside
 the tool call or as a public URL, so a local screenshot or recording cannot reach an issue through it.
 
+## The adapter (D4): reads, phase 2
+
+`createArgus()` is the only way active workflows read Argus. Skills will reach it through the tracker contract
+(`automation/tracker/`, phase 3), not directly. Writes arrive in phase 4, each checked by a fresh read.
+
+```js
+const argus = require('./automation/argus').createArgus();
+await argus.requireAuth();                        // fails unless /me says authenticated: true
+const { ref, item } = await argus.getIssue('BS-31'); // or 'breadfast.BS-31', or the numeric id
+await argus.jiraBlock(item.id);                   // the Jira snapshot of an imported issue, or null
+await argus.listComments(item.id);                // every comment, following the feed cursor
+await argus.prdContext(233);                      // stories, comments, attachments and the spec
+await argus.whereIs('B10-57635');                 // { status: 'prd', prdId: 233, … }
+```
+
+`whereIs` statuses: `issue` (with project), `prd`, `not-imported` (Jira knows the key, Argus holds no copy),
+`restricted` (Argus has it, this key gets 403), `no-record` (nothing came back after retries; never read as
+"absent"). A PRD's spec comes back as `{ kind: 'argus', markdown }`, `{ kind: 'external', url }` (a Google Doc:
+read it with the Google Drive connector) or `null`.
+
+Tests: `adapter.test.js` runs against a scripted fake API in `npm test`. Live read-only checks on real data:
+
+```bash
+ARGUS_LIVE=1 node --test automation/argus/live.test.js
+```
+
+More API facts (checked 27 Dec 2026): `GET /projects/{key}/issues/{n}` returns the full issue; `/issues/{id}/jira`
+answers `{ panel: null }` for a native issue; the issue feed is paginated (`items`, `nextCursor`, `cursor=`);
+`jira/search` can answer empty or HTTP 500 transiently, so reads retry; a PRD's `document` is `{ id, projectRef }`
+or null and its `url` is an external link.
+
 ## Argus API facts (checked 2026-12-23)
 
 | | |
